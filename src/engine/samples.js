@@ -1,6 +1,7 @@
 // SAMPLE data. Every name is invented. Dates are relative to the day the sample is loaded.
 import { addDays } from './core.js';
 import { DOCUMENTS } from './shipment.js';
+import { sampleTrade } from './trade.js';
 
 export const SAMPLE_TIERS = [
   { from: 1, to: 4, rate: 15000 },
@@ -48,6 +49,7 @@ export function sampleShipments(D) {
     tiers: SAMPLE_TIERS,
     dayType: 'calendar',
     released: false,
+    trade: sampleTrade(`S${n}`),
     ...extra,
   });
   const arrived = (n, start, extra) =>

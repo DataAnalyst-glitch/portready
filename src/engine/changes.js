@@ -2,8 +2,9 @@
 import { findMoney, hasForeignCurrency, isDate, parseDate, shortDate } from './core.js';
 import { checkInvoice, quoteInText, valueInQuote } from './invoice.js';
 import { DOCUMENTS } from './shipment.js';
+import { TRADE_FIELDS, buildTrade } from './trade.js';
 
-export const CHANGES = ['eta', 'document-done', 'available', 'customs-released', 'customs-hold', 'picked-up', 'empty-returned', 'terminal-closed'];
+export const CHANGES = ['eta', 'document-done', 'available', 'customs-released', 'customs-hold', 'picked-up', 'empty-returned', 'terminal-closed', 'trade-details'];
 
 export function applyChange(record, change, value, today) {
   const next = { ...record, docsDone: { ...record.docsDone } };
@@ -52,6 +53,16 @@ export function applyChange(record, change, value, today) {
       if (!text || !date) return { error: 'Give the closed date like 2027-01-05.' };
       next.closedDates = [...new Set([...(record.closedDates || []), date])].sort();
       return { record: next, summary: `Terminal closed on ${shortDate(date)} is recorded.` };
+    case 'trade-details': {
+      let input;
+      try { input = JSON.parse(text); } catch { return { error: `Give the trade details as a JSON object with keys: ${TRADE_FIELDS.map(([k]) => k).join(', ')}.` }; }
+      const built = buildTrade(input, record.trade);
+      if (built.errors) return { error: built.errors.join(' ') };
+      next.trade = built.trade;
+      const changed = TRADE_FIELDS.filter(([k]) => built.trade[k] !== record.trade?.[k]).map(([k, label]) => `${label}: ${built.trade[k] || '(cleared)'}`);
+      if (!changed.length) return { error: 'No trade detail changes.' };
+      return { record: next, summary: `Trade details change. ${changed.join('; ')}.` };
+    }
     default:
       return { error: `Unknown change. Use one of: ${CHANGES.join(', ')}.` };
   }

@@ -49,8 +49,8 @@ To try your own invoice: create a **New shipment** (a container number and ETA a
 | | Actions |
 |---|---|
 | Reads | what needs attention today; one shipment with its documents and demurrage |
-| Analyses | truck order; cost on a chosen date; invoice check; draft request |
-| Writes | new shipment from an arrival notice; updates; follow-up tasks; saved request |
+| Analyses | truck order; cost on a chosen date; invoice check; draft request; papers needed and why; cost plan; draft papers |
+| Writes | new shipment from an arrival notice; updates; follow-up tasks; saved request; saved draft paper |
 
 Ask it:
 
@@ -58,13 +58,13 @@ Ask it:
 - "I have one truck. Which container first?"
 - "Check the invoice on this shipment."
 
-Every write first shows a preview and asks for your confirmation. The code saves only if the second call matches what was previewed. The agent is instructed never to calculate: dates and amounts come from the same code as the screens.
+Every write first shows a preview, then asks for one confirmation. The code saves only what was previewed. The agent is instructed never to calculate: dates and amounts come from the same code as the screens.
 
 ## MCP tools
 
 Exposed through a `rovo:mcp` module, read and analyse only:
 
-`get-today`, `get-shipment`, `plan-trucks`, `cost-if-collected`, `check-invoice`, `draft-request`
+`get-today`, `get-shipment`, `plan-trucks`, `cost-if-collected`, `check-invoice`, `draft-request`, `preview-change`, `document-plan`, `cost-plan`, `prepare-document`
 
 ## Architecture
 
@@ -80,9 +80,12 @@ Screens, agent and MCP tools all rest on one engine of pure functions (`src/engi
 | [46 CFR 541.7](https://www.ecfr.gov/current/title-46/section-541.7) | 30 days to issue the invoice |
 | [46 CFR 541.8](https://www.ecfr.gov/current/title-46/section-541.8) | At least 30 days to ask for mitigation, refund or waiver |
 | [46 CFR 545.5](https://www.ecfr.gov/current/title-46/section-545.5) | Why holds and closed terminals are listed as days to question |
-| [19 CFR 149.2](https://www.ecfr.gov/current/title-19/section-149.2) | ISF timing |
+| [19 CFR 149.2](https://www.ecfr.gov/current/title-19/section-149.2), [149.3](https://www.ecfr.gov/current/title-19/section-149.3) | ISF timing and its ten elements |
+| [19 CFR 142.2](https://www.ecfr.gov/current/title-19/section-142.2), [142.3](https://www.ecfr.gov/current/title-19/section-142.3), [142.12](https://www.ecfr.gov/current/title-19/section-142.12) | Entry papers and timing |
+| [19 CFR 141.86](https://www.ecfr.gov/current/title-19/section-141.86) | Commercial invoice contents |
+| [19 CFR 24.23](https://www.ecfr.gov/current/title-19/section-24.23), [24.24](https://www.ecfr.gov/current/title-19/section-24.24) | Merchandise processing and harbor maintenance fees; fiscal year 2027 limits from [CBP Dec. 26-14](https://www.govinfo.gov/content/pkg/FR-2026-07-31/pdf/2026-15530.pdf) |
 
-The app compares the live eCFR text of 541.5 to 541.8 with a saved copy, at most once a day when it succeeds, and says at the foot of the page whether it matches, has changed, or could not be reached.
+The app compares the live eCFR text of 46 CFR 541.5 to 541.8 and the title 19 sections above with saved copies, at most once a day when it succeeds, and says at the foot of the page whether it matches, has changed, or could not be reached.
 
 ## Good to know
 
@@ -104,7 +107,7 @@ Node 22.12 or later.
 
 ```
 npm install
-npm test          # 79 tests
+npm test          # 103 tests
 forge lint
 ```
 

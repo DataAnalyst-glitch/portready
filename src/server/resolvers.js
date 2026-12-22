@@ -5,6 +5,7 @@ import { applyChange, buildRecord } from '../engine/changes.js';
 import { MAX_TEXT } from '../engine/invoice.js';
 import { loadSampleStep } from './sampleLoad.js';
 import { isDate } from '../engine/core.js';
+import { DRAFT_TYPES } from '../engine/drafts.js';
 import { ruleCheck } from './ecfr.js';
 import * as store from './store.js';
 
@@ -70,6 +71,16 @@ define('saveRequest', async ({ payload, projectKey }) => {
   if (!text || text.length > MAX_TEXT) return { error: 'The request text is empty or too long.' };
   await store.addComment(record.key, text);
   return { message: `Request saved as a comment on ${record.key}. Nothing was sent outside Jira.` };
+});
+
+define('saveDocument', async ({ payload, projectKey }) => {
+  const record = await mine(payload.key, projectKey);
+  const spec = DRAFT_TYPES[payload.type];
+  const text = String(payload.text || '').trim();
+  if (!spec || !text || text.length > MAX_TEXT) return { error: 'The draft is empty, too long or of an unknown type.' };
+  const target = record.docKeys?.[spec.doc] || record.key;
+  await store.addComment(target, text);
+  return { message: `Draft saved as a comment on ${target}. Nothing was sent, and the paper is not marked done.` };
 });
 
 export const handler = resolver.getDefinitions();

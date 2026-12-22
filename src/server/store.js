@@ -2,6 +2,7 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { DOCUMENTS, documentStatus } from '../engine/shipment.js';
+import { withSampleTrade } from '../engine/trade.js';
 
 const PROP = 'portready';
 const INVOICE_PROP = 'portready-invoice';
@@ -44,7 +45,7 @@ const toRecord = (issue) => {
   const data = issue.properties?.[PROP];
   if (!data) return null;
   const invoice = issue.properties?.[INVOICE_PROP];
-  return { ...data, key: issue.key, invoiceText: invoice?.text || '', invoiceConfirmed: invoice?.confirmed || {} };
+  return withSampleTrade({ ...data, key: issue.key, invoiceText: invoice?.text || '', invoiceConfirmed: invoice?.confirmed || {} });
 };
 
 const indexKey = (projectKey) => `index:${projectKey}`;

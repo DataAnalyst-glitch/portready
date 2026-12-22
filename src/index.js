@@ -10,4 +10,9 @@ export {
   updateShipment,
   createFollowUps,
   saveRequest,
+  previewChange,
+  documentPlanAction as documentPlan,
+  costPlanAction as costPlan,
+  prepareDocumentAction as prepareDocument,
+  saveDocument,
 } from './server/actions.js';

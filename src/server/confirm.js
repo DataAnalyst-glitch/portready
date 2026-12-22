@@ -12,6 +12,19 @@ const stable = (v) => {
 export const tokenFor = (action, payload, state) =>
   createHash('sha256').update(stable({ action, payload, state })).digest('hex').slice(0, 32);
 
+/** A write needs the token from a preview of the same payload and state. */
+export async function requireToken({ action, payload, state, token, write }) {
+  if (token !== tokenFor(action, payload, state)) {
+    return {
+      saved: false,
+      message: token
+        ? 'Nothing was saved. The details or the record changed. Run the preview again, show it and get a clear yes.'
+        : 'Nothing was saved. Run the preview first (preview-change, draft-request or prepare-document), show it and get a clear yes.',
+    };
+  }
+  return { saved: true, ...(await write()) };
+}
+
 export async function confirmFirst({ action, payload, state, token, preview, write }) {
   const expected = tokenFor(action, payload, state);
   if (token !== expected) {

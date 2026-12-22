@@ -4,9 +4,12 @@ import { applyChange, buildRecord, fromNotice, withInvoiceFlag } from '../engine
 import { isDate, money, parseDate, shortDate } from '../engine/core.js';
 import { dateOrNull } from '../engine/view.js';
 import { MAX_TEXT, checkInvoice, draftRequest } from '../engine/invoice.js';
-import { costAt, documentStatus, summarise, truckPlan } from '../engine/shipment.js';
+import { costAt, documentStatus, lfdOf, summarise, truckPlan } from '../engine/shipment.js';
 import { labelled, todayRows } from '../engine/agentView.js';
-import { confirmFirst } from './confirm.js';
+import { planForAgent } from '../engine/papers.js';
+import { costPlan } from '../engine/costs.js';
+import { prepareDocument } from '../engine/drafts.js';
+import { requireToken, tokenFor } from './confirm.js';
 import * as store from './store.js';
 
 const previewOf = ({ eta, loadingDate, availableDate, freeStart, ...rest }) => ({
@@ -42,11 +45,6 @@ const action = (fn) => async (payload = {}, context = {}) => {
     console.warn(e.message);
     return { error: e.message };
   }
-};
-
-const inputsOf = (payload) => {
-  const { context, confirmToken, ...rest } = payload;
-  return rest;
 };
 
 const parseList = (raw, label) => {
@@ -135,89 +133,175 @@ export const checkInvoiceAction = action(async ({ payload, issueKey }) => {
   };
 });
 
-export const draftRequestAction = action(async ({ issueKey }) => {
+// ---- previews (GET) and writes. A write needs the preview's token, so there is one confirmation. ----
+
+const oneLine = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+
+export const draftRequestAction = action(async ({ payload, issueKey }) => {
   const r = await one(issueKey);
-  if (!r.invoiceText) return { error: 'No invoice is saved on this shipment.' };
-  const result = checkInvoice(r.invoiceText, { confirmed: r.invoiceConfirmed }, r);
-  return { key: r.key, draft: draftRequest(result, r), note: 'Text only. Nothing was saved or sent.' };
+  if (!r.invoiceText && !payload.text) return { error: 'No invoice is saved on this shipment.' };
+  const text = String(payload.text || '').trim() || draftRequest(checkInvoice(r.invoiceText, { confirmed: r.invoiceConfirmed }, r), r);
+  return {
+    key: r.key,
+    draft: text,
+    confirmToken: tokenFor('save-request', { issueKey: r.key, text: oneLine(text) }, r),
+    note: 'Nothing is saved or sent. To save after a clear yes, call save-request once with issueKey and confirmToken.',
+  };
 });
 
-export const createShipment = action(async ({ payload, projectKey, today }) => {
-  if (!projectKey) return { error: 'Which Jira project? Give its project key.' };
-  const notice = String(payload.noticeText || '');
-  if (!notice.trim() || notice.length > MAX_TEXT) return { error: `Paste the arrival notice (up to ${MAX_TEXT} characters).` };
-  const { values, accepted, rejected } = fromNotice(notice, parseList(payload.fields, 'fields'));
-  const { record, errors } = buildRecord(values);
-  if (errors) return { saved: false, error: errors.join(' '), accepted, rejected };
-  const existing = await store.listShipments(projectKey);
-  const same = existing.find((r) => r.container === record.container && r.bl === record.bl);
-  if (same) return { saved: false, error: `${same.key} already has this container and B/L.`, rejected };
-  return confirmFirst({
-    action: 'create-shipment',
-    payload: { ...inputsOf(payload), projectKey },
-    state: existing.map((r) => [r.key, r.container, r.bl]),
-    token: payload.confirmToken,
-    preview: { project: projectKey, shipment: previewOf(record), documentTasks: 8, quoted: accepted, rejected },
-    write: async () => ({ key: await store.createShipment(projectKey, record, today), rejected }),
-  });
+const planners = {
+  'create-shipment': async ({ payload, projectKey, today }) => {
+    if (!projectKey) return { stop: { error: 'Which Jira project? Give its project key.' } };
+    const notice = String(payload.noticeText || '').trim();
+    if (!notice || notice.length > MAX_TEXT) return { stop: { error: `Paste the arrival notice (up to ${MAX_TEXT} characters).` } };
+    const { values, accepted, rejected } = fromNotice(notice, parseList(payload.fields, 'fields'));
+    const { record, errors } = buildRecord(values);
+    if (errors) return { stop: { saved: false, error: errors.join(' '), accepted, rejected } };
+    const existing = await store.listShipments(projectKey);
+    const same = existing.find((r) => r.container === record.container && r.bl === record.bl);
+    if (same) return { stop: { saved: false, error: `${same.key} already has this container and B/L.`, rejected } };
+    return {
+      payload: { projectKey, noticeText: oneLine(notice), record },
+      state: existing.map((r) => [r.key, r.container, r.bl]),
+      preview: { project: projectKey, shipment: previewOf(record), documentTasks: 8, quoted: accepted, rejected },
+      write: async () => ({ key: await store.createShipment(projectKey, record, today), rejected }),
+    };
+  },
+  'update-shipment': async ({ payload, issueKey, today }) => {
+    const r = await one(issueKey);
+    const value = String(payload.value || '').trim();
+    const change = applyChange(r, payload.change, value, today);
+    if (change.error) return { stop: { error: change.error } };
+    return {
+      payload: { issueKey: r.key, change: payload.change, record: change.record },
+      state: r,
+      preview: { key: r.key, container: r.container, change: change.summary },
+      write: async () => {
+        await store.saveRecord(r.key, change.record);
+        if (change.document && r.docKeys?.[change.document]) await store.closeIssue(r.docKeys[change.document]);
+        return { key: r.key, done: change.summary };
+      },
+    };
+  },
+  'create-follow-ups': async ({ issueKey, today }) => {
+    const r = await one(issueKey);
+    const name = `${r.sample ? 'SAMPLE ' : ''}${r.container || r.bl}`;
+    const wanted = documentStatus(r, today)
+      .filter((d) => d.status === 'Overdue')
+      .map((d) => ({ id: `doc:${d.key}`, summary: `Chase ${d.name.toLowerCase()} · ${name}` }));
+    if (r.invoiceText) {
+      const result = checkInvoice(r.invoiceText, { confirmed: r.invoiceConfirmed }, r);
+      if (result.ok) {
+        wanted.push(...result.items.filter((i) => i.status === 'Not found')
+          .map((i) => ({ id: `invoice:${i.item}`, summary: `Ask billing party for: ${i.name} (${i.rule}) · ${name}` })));
+      }
+    }
+    const fresh = wanted.filter((w) => !r.followUps?.[w.id]);
+    if (!fresh.length) return { stop: { saved: false, message: 'There is nothing new to chase.' } };
+    return {
+      payload: { issueKey: r.key },
+      state: { r, fresh },
+      preview: { key: r.key, tasksToCreate: fresh.map((w) => w.summary) },
+      write: async () => ({ created: await store.createFollowUps(r, fresh) }),
+    };
+  },
+};
+
+export const previewChange = action(async (ctx) => {
+  const operation = ctx.payload.operation;
+  if (!planners[operation]) return { error: `operation must be one of: ${Object.keys(planners).join(', ')}.` };
+  const plan = await planners[operation](ctx);
+  if (plan.stop) return plan.stop;
+  return {
+    saved: false,
+    preview: plan.preview,
+    confirmToken: tokenFor(operation, plan.payload, plan.state),
+    nextStep: `Show this preview. After a clear yes, call ${operation} once with the same inputs and this confirmToken.`,
+  };
 });
 
-export const updateShipment = action(async ({ payload, issueKey, today }) => {
+const writer = (operation) => action(async (ctx) => {
+  const plan = await planners[operation](ctx);
+  if (plan.stop) return plan.stop;
+  return requireToken({ action: operation, payload: plan.payload, state: plan.state, token: ctx.payload.confirmToken, write: plan.write });
+});
+
+export const createShipment = writer('create-shipment');
+export const updateShipment = writer('update-shipment');
+export const createFollowUps = writer('create-follow-ups');
+
+export const saveRequest = action(async ({ payload, issueKey }) => {
   const r = await one(issueKey);
-  const change = applyChange(r, payload.change, payload.value, today);
-  if (change.error) return { error: change.error };
-  return confirmFirst({
-    action: 'update-shipment',
-    payload: { ...inputsOf(payload), issueKey: r.key },
+  const text = String(payload.text || '').trim()
+    || (r.invoiceText ? draftRequest(checkInvoice(r.invoiceText, { confirmed: r.invoiceConfirmed }, r), r) : '');
+  if (!text || text.length > MAX_TEXT) return { error: 'The request text is empty or too long.' };
+  return requireToken({
+    action: 'save-request',
+    payload: { issueKey: r.key, text: oneLine(text) },
     state: r,
     token: payload.confirmToken,
-    preview: { key: r.key, container: r.container, change: change.summary },
     write: async () => {
-      await store.saveRecord(r.key, change.record);
-      if (change.document && r.docKeys?.[change.document]) await store.closeIssue(r.docKeys[change.document]);
-      return { key: r.key, done: change.summary };
+      await store.addComment(r.key, text);
+      return { key: r.key, done: 'Saved as a comment on the shipment. Nothing was sent outside Jira.' };
     },
   });
 });
 
-export const createFollowUps = action(async ({ payload, issueKey, today }) => {
+// ---- papers and costs ----
+
+export const documentPlanAction = action(async ({ issueKey, today }) => {
   const r = await one(issueKey);
-  const label = `${r.sample ? 'SAMPLE ' : ''}${r.container || r.bl}`;
-  const wanted = documentStatus(r, today)
-    .filter((d) => d.status === 'Overdue')
-    .map((d) => ({ id: `doc:${d.key}`, summary: `Chase ${d.name.toLowerCase()} · ${label}` }));
-  if (r.invoiceText) {
-    const result = checkInvoice(r.invoiceText, { confirmed: r.invoiceConfirmed }, r);
-    if (result.ok) {
-      wanted.push(...result.items.filter((i) => i.status === 'Not found')
-        .map((i) => ({ id: `invoice:${i.item}`, summary: `Ask billing party for: ${i.name} (${i.rule}) · ${label}` })));
-    }
-  }
-  const fresh = wanted.filter((w) => !r.followUps?.[w.id]);
-  if (!fresh.length) return { saved: false, message: 'There is nothing new to chase.' };
-  return confirmFirst({
-    action: 'create-follow-ups',
-    payload: { issueKey: r.key },
-    state: { r, fresh },
-    token: payload.confirmToken,
-    preview: { key: r.key, tasksToCreate: fresh.map((w) => w.summary) },
-    write: async () => ({ created: await store.createFollowUps(r, fresh) }),
-  });
+  return { key: r.key, todayIs: shortDate(today), ...planForAgent(r, today) };
 });
 
-export const saveRequest = action(async ({ payload, issueKey }) => {
+export const costPlanAction = action(async ({ issueKey, today }) => {
   const r = await one(issueKey);
-  const text = String(payload.text || '').trim();
-  if (!text || text.length > MAX_TEXT) return { error: 'The request text is empty or too long.' };
-  return confirmFirst({
-    action: 'save-request',
-    payload: { issueKey: r.key, text },
-    state: r,
-    token: payload.confirmToken,
-    preview: { key: r.key, comment: text, note: 'Saved as a Jira comment only. PortReady sends nothing outside Jira.' },
+  const plan = costPlan(r, today);
+  return {
+    key: r.key,
+    container: r.container,
+    todayIs: shortDate(today),
+    lastFreeDay: dateOrNull(lfdOf(r)),
+    dischargedOn: dateOrNull(r.availableDate),
+    costs: plan.rows.map((x) => ({ cost: x.cost, amount: x.amount, why: x.why, rule: x.rule, quote: x.quote, link: x.url, limitsSource: x.source || null, limitsLink: x.sourceUrl || null, whenDue: x.whenDue, paidTo: x.paidTo })),
+    total: plan.total,
+    totalIs: plan.totalLabel,
+    stillNeeded: plan.needs,
+  };
+});
+
+const draftFor = async ({ payload, issueKey, today }) => {
+  const r = await one(issueKey);
+  const doc = prepareDocument(payload.type, r, today);
+  return { r, doc };
+};
+
+export const prepareDocumentAction = action(async (ctx) => {
+  const { r, doc } = await draftFor(ctx);
+  if (doc.error) return { error: doc.error };
+  return {
+    key: r.key,
+    type: doc.type,
+    status: doc.status,
+    text: doc.text,
+    stillNeeded: doc.missing,
+    confirmToken: tokenFor('save-document', { issueKey: r.key, type: doc.type }, { r, text: doc.text }),
+    note: 'Show the text unchanged. Nothing is saved or sent. To save after a clear yes, call save-document once with issueKey, type and confirmToken.',
+  };
+});
+
+export const saveDocument = action(async (ctx) => {
+  const { r, doc } = await draftFor(ctx);
+  if (doc.error) return { error: doc.error };
+  const target = r.docKeys?.[doc.doc] || r.key;
+  return requireToken({
+    action: 'save-document',
+    payload: { issueKey: r.key, type: doc.type },
+    state: { r, text: doc.text },
+    token: ctx.payload.confirmToken,
     write: async () => {
-      await store.addComment(r.key, text);
-      return { key: r.key, done: 'Saved as a comment on the shipment.' };
+      await store.addComment(target, doc.text);
+      return { key: target, done: `Saved as a comment on ${target}. The paper is not marked done. Nothing was sent.` };
     },
   });
 });

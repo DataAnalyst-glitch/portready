@@ -12,6 +12,10 @@ import { ruleStatus } from '../engine/rules.js';
 import { costAt, documentStatus, lfdOf, stages } from '../engine/shipment.js';
 import { runSampleLoad, samplesUnfinished } from '../engine/loader.js';
 import { breakdown, deskView, label, statusSentence, vesselLine } from '../engine/view.js';
+import { DEPENDS_NOTE, PORT_NOTE, documentPlan } from '../engine/papers.js';
+import { costPlan } from '../engine/costs.js';
+import { DRAFT_TYPES, prepareDocument } from '../engine/drafts.js';
+import { TRADE_FIELDS } from '../engine/trade.js';
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const localToday = () => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -330,7 +334,75 @@ const NewForm = ({ close, write }) => {
   );
 };
 
+const WhyModal = ({ paper, close }) => (
+  <Modal onClose={close}>
+    <ModalHeader><ModalTitle>{paper.paper}</ModalTitle></ModalHeader>
+    <ModalBody>
+      <Stack space="space.150">
+        <Text>{paper.why}</Text>
+        {paper.tradePractice && <Text>Trade practice. No federal rule is quoted for this paper.</Text>}
+        {paper.rules.map((r) => (
+          <Stack key={r.rule} space="space.050">
+            <Text>{`${r.rule}: "${r.quote}"`}</Text>
+            <Link href={r.url} openNewTab>{`Read ${r.rule} on eCFR`}</Link>
+          </Stack>
+        ))}
+      </Stack>
+    </ModalBody>
+    <ModalFooter><Button onClick={close}>Close</Button></ModalFooter>
+  </Modal>
+);
+
+const DraftModal = ({ record, today, type, close, write, canComment }) => {
+  const doc = prepareDocument(type, record, today);
+  const [text, setText] = useState(doc.text);
+  return (
+    <Modal onClose={close} width="large">
+      <ModalHeader><ModalTitle>{DRAFT_TYPES[type].title}</ModalTitle></ModalHeader>
+      <ModalBody>
+        <Stack space="space.100">
+          <SectionMessage appearance={doc.ready ? 'information' : 'warning'}><Text>{doc.ready ? doc.status : `${doc.status}. Still needed: ${doc.missing.join(', ')}.`}</Text></SectionMessage>
+          <Label labelFor="prepared">Select the text to copy it. PortReady sends nothing.</Label>
+          <TextArea id="prepared" minimumRows={18} value={text} onChange={(e) => setText(e.target.value)} />
+        </Stack>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={close}>Close</Button>
+        <Button appearance="primary" isDisabled={!canComment} onClick={() => { close(); write({ title: 'Save this draft to Jira?', body: `It is added as a comment for ${record.container || record.key}. The paper is not marked done.`, name: 'saveDocument', payload: { key: record.key, type, text } }); }}>Save to Jira</Button>
+      </ModalFooter>
+    </Modal>
+  );
+};
+
+const TradeModal = ({ record, close, write }) => {
+  const [input, setInput] = useState(() => ({ ...record.trade }));
+  const changed = () => Object.fromEntries(TRADE_FIELDS.map(([k]) => k).filter((k) => (input[k] || '') !== (record.trade?.[k] || '')).map((k) => [k, input[k] || '']));
+  return (
+    <Modal onClose={close}>
+      <ModalHeader><ModalTitle>Trade details</ModalTitle></ModalHeader>
+      <ModalBody>
+        <Stack space="space.100">
+          <Text>Do not enter tax ID or Social Security numbers. Give them to your broker directly.</Text>
+          {TRADE_FIELDS.map(([key, text]) => (
+            <Stack key={key}>
+              <Label labelFor={key}>{text}</Label>
+              <Textfield id={key} defaultValue={record.trade?.[key] || ''} onChange={(e) => { const value = e.target.value; setInput((old) => ({ ...old, [key]: value })); }} />
+            </Stack>
+          ))}
+        </Stack>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={close}>Cancel</Button>
+        <Button appearance="primary" isDisabled={!Object.keys(changed()).length} onClick={() => { const value = JSON.stringify(changed()); close(); write({ title: 'Save trade details?', body: `Saved on ${record.container || record.key}.`, name: 'updateShipment', payload: { key: record.key, change: 'trade-details', value } }); }}>Continue</Button>
+      </ModalFooter>
+    </Modal>
+  );
+};
+
 const ContainerFile = ({ record, records, today, open, write, ask, setNotice, permissions, updating, setUpdating }) => {
+  const [why, setWhy] = useState(null);
+  const [draftType, setDraftType] = useState(null);
+  const [editTrade, setEditTrade] = useState(false);
   if (!record) return <EmptyState header="No container to show" description="Load the sample shipments or create one on the Port desk tab." />;
   const flagged = withInvoiceFlag(record);
   const stageList = stages(record, today);
@@ -338,7 +410,8 @@ const ContainerFile = ({ record, records, today, open, write, ask, setNotice, pe
   const options = records.map((r) => ({ label: `${label(r)} (${r.key})`, value: r.key }));
   const docs = documentStatus(record, today);
   const ready = docs.filter((d) => d.status === 'Done').length;
-  const ordered = [...docs].sort((a, b) => Number(a.status === 'Done') - Number(b.status === 'Done') || String(a.due || '9999').localeCompare(String(b.due || '9999')));
+  const papers = documentPlan(record, today);
+  const costs = costPlan(record, today);
   return (
     <Stack space="space.250">
       <Stack space="space.100">
@@ -363,17 +436,53 @@ const ContainerFile = ({ record, records, today, open, write, ask, setNotice, pe
       </Stack>
 
       <Stack space="space.075">
-        <Heading size="small">{`DOCUMENTS: ${ready} of ${docs.length} ready`}</Heading>
-        {table(['Document', 'Due', 'Status', ''], ordered.map((d) => [
-          <Text>{d.name}</Text>,
-          <Text>{shortDate(d.due)}</Text>,
-          <Word>{d.status}</Word>,
-          d.status === 'Done' ? <Text> </Text> : (
-            <Button spacing="compact" isDisabled={!permissions.edit} onClick={() => write({ title: 'Mark done?', body: `${d.name} for ${record.container || record.key}.`, name: 'updateShipment', payload: { key: record.key, change: 'document-done', value: d.key } })}>Mark done</Button>
-          ),
+        <Heading size="small">{`PAPERS: ${ready} of ${docs.length} ready`}</Heading>
+        {table(['Paper', 'Why', 'Who provides it', 'Due', 'Status', ''], papers.map((p) => [
+          <Text>{p.paper}</Text>,
+          <Stack space="space.050">
+            <Button appearance="link" spacing="compact" onClick={() => setWhy(p)}>{p.why}</Button>
+            {p.missing.length > 0 && <Text>{`Missing: ${p.missing.join(', ')}`}</Text>}
+          </Stack>,
+          <Text>{p.who}</Text>,
+          <Text>{p.documentDue ? shortDate(p.documentDue) : p.key === 'entrySummary' ? 'After entry' : 'Not known'}{p.legalDeadline ? ` (legal limit ${shortDate(p.legalDeadline)})` : ''}</Text>,
+          p.status === 'Not tracked here' ? <Text>{p.status}</Text> : <Word>{p.status}</Word>,
+          <Inline space="space.050" shouldWrap>
+            {p.draft && (p.status !== 'Done' || p.missing.length > 0) && <Button spacing="compact" onClick={() => setDraftType(p.draft)}>Prepare draft</Button>}
+            {p.status !== 'Done' && p.key !== 'entrySummary' && <Button spacing="compact" appearance="subtle" isDisabled={!permissions.edit} onClick={() => write({ title: 'Mark done?', body: `${p.paper} for ${record.container || record.key}.`, name: 'updateShipment', payload: { key: record.key, change: 'document-done', value: p.key } })}>Mark done</Button>}
+          </Inline>,
         ]))}
-        <Text>ISF is set by 19 CFR 149.2 (due before loading; stuffing location and consolidator 24 hours before arrival). Other due dates are working targets.</Text>
+        <Text>{DEPENDS_NOTE}</Text>
+        <Text>{PORT_NOTE}</Text>
+        <Text>Due dates are working targets. ISF timing and the legal limits shown come from regulation.</Text>
       </Stack>
+
+      <Stack space="space.075">
+        <Heading size="small">COSTS</Heading>
+        {table(['Cost', 'Amount', 'Why', 'When', 'Paid to'], costs.rows.map((c) => [
+          <Text>{c.cost}</Text>,
+          <Text>{c.amount}</Text>,
+          <Stack space="space.050">
+            <Text>{c.why}</Text>
+            {c.rule && <Link href={c.url} openNewTab>{c.rule}</Link>}
+            {c.source && <Link href={c.sourceUrl} openNewTab>{`Limits: ${c.source}`}</Link>}
+          </Stack>,
+          <Text>{c.whenDue}</Text>,
+          <Text>{c.paidTo}</Text>,
+        ]))}
+        <Heading size="small">{`Total: ${costs.total}`}</Heading>
+        <Text>{costs.totalLabel}</Text>
+        <Inline><Button isDisabled={!permissions.edit} onClick={() => setEditTrade(true)}>Edit trade details</Button></Inline>
+      </Stack>
+
+      <ModalTransition>
+        {why && <WhyModal paper={why} close={() => setWhy(null)} />}
+      </ModalTransition>
+      <ModalTransition>
+        {draftType && <DraftModal record={record} today={today} type={draftType} close={() => setDraftType(null)} write={write} canComment={permissions.comment} />}
+      </ModalTransition>
+      <ModalTransition>
+        {editTrade && <TradeModal record={record} close={() => setEditTrade(false)} write={write} />}
+      </ModalTransition>
 
       <InvoiceCheck key={`${record.key}:${record.invoiceText.length}`} record={record} write={write} ask={ask} setNotice={setNotice} canEdit={permissions.edit} canComment={permissions.comment} />
 
