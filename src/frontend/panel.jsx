@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Button, Heading, Inline, Link, Lozenge, ModalTransition, SectionMessage, Spinner, Stack, Text } from '@forge/react';
 import { invoke, router } from '@forge/bridge';
-import { ConfirmModal, DraftModal, FreeClock, Word, askPortDesk } from './shared.jsx';
+import { ConfirmModal, DraftModal, Notice, FreeClock, Word, askPortDesk } from './shared.jsx';
 import { shortDate, tableMoney } from '../engine/core.js';
 import { checkInvoice } from '../engine/invoice.js';
 import { costAt, documentStatus, lfdOf } from '../engine/shipment.js';
@@ -33,7 +33,7 @@ const Panel = () => {
     const job = pending;
     setPending(null);
     const out = await call(job.name, job.payload);
-    setNotice(out.error ? { appearance: 'error', text: out.error } : { appearance: 'success', text: out.message });
+    setNotice(out.error ? { appearance: 'error', text: out.error } : { appearance: 'success', text: out.message, openKey: out.openKey });
     await load();
   };
   const openFile = () => router.navigate({ target: 'module', moduleKey: 'portready-page', projectKey: record.key.split('-')[0], path: `?container=${record.key}` });
@@ -50,7 +50,7 @@ const Panel = () => {
 
   return (
     <Stack space="space.150">
-      {notice && <SectionMessage appearance={notice.appearance}><Text>{notice.text}</Text></SectionMessage>}
+      <Notice notice={notice} />
       {paper ? (
         <Stack space="space.100">
           <Heading size="xsmall">{`${paper.paper} for ${label(record)}`}</Heading>

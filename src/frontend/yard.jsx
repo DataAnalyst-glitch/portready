@@ -13,9 +13,9 @@ const face = xcss({
   ':hover': { backgroundColor: 'elevation.surface.raised.hovered', boxShadow: 'elevation.shadow.overlay' },
 });
 const first = xcss({ backgroundColor: 'color.background.accent.orange.subtler', borderRadius: 'border.radius', padding: 'space.150' });
-const strip = xcss({ width: '100%', borderRadius: 'border.radius', overflow: 'hidden' });
+const strip = xcss({ width: '100%', maxWidth: '1120px', borderRadius: 'border.radius', overflow: 'hidden' });
 
-export const Strip = () => (ART.strip ? <Box xcss={strip}><Image src={ART.strip} alt="A container port with a ship, cranes and trucks" width={1600} /></Box> : null);
+export const Strip = () => (ART.strip ? <Inline alignInline="center"><Box xcss={strip}><Image src={ART.strip} alt="A container port with a ship, cranes and trucks" width={1120} /></Box></Inline> : null);
 
 export const Numbers = ({ records, today }) => {
   const n = deskNumbers(records, today);

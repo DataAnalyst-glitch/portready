@@ -5,7 +5,7 @@ import ForgeReconciler, {
   TabPanel, Tabs, Text, TextArea, Textfield, xcss,
 } from '@forge/react';
 import { invoke, view as forgeView } from '@forge/bridge';
-import { Accent, BigNumber, ConfirmModal, DraftModal, FreeClock, Picture, Word, askPortDesk, table } from './shared.jsx';
+import { Accent, BigNumber, ConfirmModal, DraftModal, Notice, FreeClock, Picture, Word, askPortDesk, table } from './shared.jsx';
 import { DoFirst, Numbers, Strip, Yard } from './yard.jsx';
 import { addDays, diffDays, money, plural, shortDate, tableMoney } from '../engine/core.js';
 import { MAX_TEXT, checkInvoice, draftRequest } from '../engine/invoice.js';
@@ -576,7 +576,7 @@ const App = () => {
       setNotice({ appearance: 'error', text: `${out.error} Check the container file for what was saved.` });
       await load();
     } else {
-      setNotice({ appearance: 'success', text: out.message });
+      setNotice({ appearance: 'success', text: out.message, openKey: out.openKey });
       if (out.key) setSelected(out.key);
       await load();
     }
@@ -603,7 +603,7 @@ const App = () => {
 
   return (
     <Stack space="space.200">
-      {notice && <SectionMessage appearance={notice.appearance}><Text>{notice.text}</Text></SectionMessage>}
+      <Notice notice={notice} />
       {busy && <Inline space="space.100" alignBlock="center"><Spinner /><Text>{progress || 'Saving to Jira'}</Text></Inline>}
       {!busy && records.length > 0 && (failed || samplesUnfinished(records)) && (
         <SectionMessage appearance="warning" title="Sample loading is not finished">

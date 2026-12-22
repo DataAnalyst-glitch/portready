@@ -110,6 +110,20 @@ export async function addComment(key, text) {
   await send('POST', route`/rest/api/3/issue/${key}/comment`, { body: adf(text) });
 }
 
+/** Attaches a file to a work item, as the user. */
+export async function addAttachment(key, name, bytes) {
+  if (!validIssueKey(key)) throw new Error('That is not a Jira issue key.');
+  const edge = `portready${Date.now().toString(16)}`;
+  const head = `--${edge}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/pdf\r\n\r\n`;
+  const body = Buffer.concat([Buffer.from(head), Buffer.from(bytes), Buffer.from(`\r\n--${edge}--\r\n`)]);
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${key}/attachments`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'X-Atlassian-Token': 'no-check', 'Content-Type': `multipart/form-data; boundary=${edge}` },
+    body,
+  });
+  if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'You do not have permission to attach files in this project.' : `Jira did not accept the file (${res.status}).`);
+}
+
 async function issueTypes(projectKey) {
   const data = await jira(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes?maxResults=100`);
   const types = data.issueTypes || data.values || [];

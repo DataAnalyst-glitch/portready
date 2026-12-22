@@ -3,11 +3,20 @@ import {
   Box, Button, DynamicTable, Heading, Image, Inline, Label, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle,
   SectionMessage, Stack, Text, TextArea, xcss,
 } from '@forge/react';
-import { rovo } from '@forge/bridge';
+import { router, rovo } from '@forge/bridge';
 import { ART } from './art.js';
 import { DRAFT_TYPES, prepareDocument } from '../engine/drafts.js';
 
 const COLOURS = { Done: 'success', 'On track': 'inprogress', 'Due soon': 'moved', Overdue: 'removed', 'On hold': 'moved', Found: 'success', 'Not found': 'removed', 'Needs your eyes': 'moved', 'Not applicable': 'default', Released: 'success' };
+export const Notice = ({ notice }) => (notice ? (
+  <SectionMessage appearance={notice.appearance}>
+    <Stack space="space.100">
+      <Text>{notice.text}</Text>
+      {notice.openKey && <Inline><Button onClick={() => router.open(`/browse/${notice.openKey}`)}>Open in Jira to print or share</Button></Inline>}
+    </Stack>
+  </SectionMessage>
+) : null);
+
 export const Word = ({ children }) => <Lozenge appearance={COLOURS[children] || 'default'}>{children}</Lozenge>;
 
 export const table = (head, rows, emptyView = 'Nothing to show') => (
@@ -35,7 +44,8 @@ const ACCENT = {
 const stripes = Object.fromEntries(Object.entries(ACCENT).map(([tone, backgroundColor]) => [tone, xcss({ backgroundColor, height: '4px', width: '100%', borderRadius: 'border.radius' })]));
 export const Accent = ({ tone }) => <Box xcss={stripes[tone] || stripes.grey}><Text> </Text></Box>;
 
-export const Picture = ({ tone, width = 72 }) => (ART[tone] ? <Image src={ART[tone]} alt={`${tone} container`} width={width} /> : null);
+const frames = { 72: xcss({ width: '72px', flexShrink: 0 }), 120: xcss({ width: '120px', flexShrink: 0 }) };
+export const Picture = ({ tone, width = 72 }) => (ART[tone] ? <Box xcss={frames[width]}><Image src={ART[tone]} alt={`${tone} container`} width={width} /></Box> : null);
 
 const block = (extra) => xcss({ width: '10px', height: '16px', borderRadius: 'border.radius', borderStyle: 'solid', borderWidth: 'border.width', ...extra });
 const BLOCKS = {
@@ -83,7 +93,8 @@ export const DraftModal = ({ record, today, type, close, write, canComment }) =>
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={close}>Close</Button>
-        <Button appearance="primary" isDisabled={!canComment} onClick={() => { close(); write({ title: 'Save this draft to Jira?', body: `It is added as a comment for ${record.container || record.key}. The paper is not marked done.`, name: 'saveDocument', payload: { key: record.key, type, text } }); }}>Save to Jira</Button>
+        <Button isDisabled={!canComment} onClick={() => { close(); write({ title: 'Save this draft to Jira?', body: `It is added as a comment for ${record.container || record.key}. The paper is not marked done.`, name: 'saveDocument', payload: { key: record.key, type, text } }); }}>Save to Jira</Button>
+        <Button appearance="primary" onClick={() => { close(); write({ title: 'Save as PDF?', body: `A PDF of this draft is attached to ${record.key}. Nothing is sent, and the paper is not marked done.`, name: 'savePdf', payload: { key: record.key, type, text } }); }}>Save as PDF</Button>
       </ModalFooter>
     </Modal>
   );

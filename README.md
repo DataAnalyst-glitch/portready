@@ -58,6 +58,7 @@ Ask one question and get finished work:
 - **Inside each work item:** a PortReady panel on every shipment and paper sub-task shows its status, next step and draft.
 - **Papers:** every paper a container needs, why, the exact rule quote with its link, who provides it, by when, and what is missing.
 - **Costs:** each fee and charge with its amount, reason, source, due time and payee.
+- **Save as PDF:** a draft becomes a one-page PDF attached to the shipment, with a warning when something is missing.
 - **Drafts:** ISF sheet, broker instructions, delivery order, supplier request, arrival notice request and hold inquiry, built from Jira data. A missing fact appears as `[NEEDED: ...]`.
 - **One confirmation:** you see the preview, say yes, and confirm one review card.
 
