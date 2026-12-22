@@ -2,119 +2,120 @@
 
 **Documents ready before the ship lands. Every day and cost, clear.**
 
-A Jira app (Atlassian Forge) for import coordinators at US importers and customs brokers. Codegeist 2026.
+PortReady is an import desk inside Jira: missing documents, which container to collect first, the Last Free Day, and a check of demurrage invoices before they are paid. It is built for import coordinators at US importers and customs brokers.
 
 ## Install (one click)
 
-`<PASTE THE INSTALL LINK HERE>`
+INSTALL_LINK_HERE
 
-### Open PortReady
+Then add the tab to a space (a new, empty space is best):
 
-Starting at the Jira home page (**For you**):
+1. Open the space and click **+** at the end of the space tabs.
+2. Scroll to **Apps**, choose **PortReady**, then **Add to navigation**.
+3. Open the **PortReady** tab and select **Load sample shipments**, then **Confirm**.
 
-1. In the left sidebar, under **Spaces**, select a space. (A space is what Jira used to call a project.)
-2. In the row of tabs at the top of that space, select **PortReady**.
+## The problem
 
-Loading samples or creating a shipment needs permission to create and edit work items, a Task (or other standard) work type, and its Labels field. Documents become Subtasks where the space has them, otherwise linked Tasks. If something is missing, PortReady names it and creates nothing.
+A container waits at a US port. Once free time ends, every day costs money, and the invoice that follows has to be checked against federal rules before anyone pays it. The Federal Maritime Commission reports that nine carriers collected roughly $15.4 billion in detention and demurrage between April 1 2020 and March 31 2025 ([fmc.gov/detention-and-demurrage](https://www.fmc.gov/detention-and-demurrage)).
 
-## What it solves, and for whom
+## What it does
 
-An import coordinator asks four questions every working day:
+The **Port desk** follows the order of the working morning:
 
-1. Which documents are still missing before the ship lands?
-2. I have one truck today. Which container should it collect first?
-3. When is the Last Free Day (LFD), and what does each further day cost?
-4. A demurrage or detention invoice has arrived. Is it complete and correct, or should we ask before paying?
+1. **Pick up today:** released containers, ranked by what collecting today avoids. Those within your truck count are marked **Send truck**.
+2. **On hold, cannot pick up:** why, the Last Free Day, and what to do next.
+3. **On the water, papers due:** the next document and its due date.
+4. **Invoices to check before paying:** billed, recalculated, difference and ask-by date.
 
-The money is real: the FMC reports that nine carriers collected roughly $15.4 billion in detention and demurrage between April 1 2020 and March 31 2025 ([fmc.gov/detention-and-demurrage](https://www.fmc.gov/detention-and-demurrage)).
+The **Container file** shows one container: a plain status sentence, progress, free time and demurrage with an "If we collect on" slider, its documents, and the invoice check.
 
-PortReady checks an invoice against the minimum contents in [46 CFR Part 541](https://www.ecfr.gov/current/title-46/chapter-IV/subchapter-B/part-541), recalculates the amount from the invoice's own dates and rates, and drafts a polite request. It reports what the rule says and what was not found. It is not legal advice.
+The **invoice check** looks for each item that [46 CFR 541.6](https://www.ecfr.gov/current/title-46/section-541.6) requires and shows the line of the invoice that proves it. No quote, no tick. It recalculates the amount from the invoice's own dates and rates and drafts a polite request to the billing party.
 
-## Five-minute judge path
+## Try it in five minutes
 
-### With sample data
+The numbers below are for the day you load the samples. They move as days pass.
 
-1. From the Jira home page, select a space under **Spaces**, then the **PortReady** tab. Select **Load sample shipments**, then **Confirm**. Everything is labelled SAMPLE and dated from today.
-2. **Port desk** tab: with one truck, `SMPU 000005-0` is marked **Send truck** (collecting today avoids $250). `SMPU 000006-0` is on hold, and `SMPU 000003-0` is under invoices to check.
-3. Open `SMPU 000003-0`. On the **Container file** tab the invoice reads: *Ask before paying. 2 required items were not found, and 2 charged days fall inside the free time printed on this invoice.* Billed $1,350, recalculated $850, difference $500.
-4. Select **Draft request**, edit if you like, then **Save to Jira**.
-5. Move the **Collect on** slider and watch the cost.
-6. With Rovo on your site, open **Port Desk** and ask "I have one truck. Which container first?"
+1. Load the samples. The header reads **6 containers, Demurrage running: $1,450**.
+2. **Pick up today**, with 1 truck: `SMPU 000005-0` is first, marked **Send truck**, 4 days past the Last Free Day, $600 today and $850 if collected tomorrow. `SMPU 000004-0` is next: Last Free Day today, $0 today and $150 tomorrow.
+3. `SMPU 000006-0` is under **On hold** with a customs hold and $850. `SMPU 000002-0` shows Customs entry **Overdue**.
+4. Under **Invoices to check**, `SMPU 000003-0` reads billed **$1,350**, recalculated **$850**, difference **$500**. Open it.
+5. In **Invoice check** you see: "Ask before paying. 2 required items were not found, and 2 charged days fall inside the free time printed on this invoice." The two items are the web page or QR code (541.6(d)(2)) and the statement that the billing party did not cause the charges (541.6(e)(2)). **Show the 17 items found** reveals each quote.
+6. Select **Draft request**. Read or edit it, then **Save to Jira** to keep it as a comment. PortReady does not send it anywhere.
 
-### With your own invoice
+To try your own invoice: create a **New shipment** (a container number and ETA are enough), paste the invoice text and select **Check invoice**. Example texts are in [`samples/`](samples/).
 
-1. Open the **PortReady** tab as above. **New shipment**: container or B/L number and ETA are enough.
-2. Paste your invoice text on the **Container file** tab and select **Check invoice**.
-3. Any item PortReady missed: choose it, paste its line, and it is ticked as confirmed by you (only if that line is really in the text).
+## Port Desk, the Rovo agent
 
-The built-in parser reads labelled lines (`Invoice date: 5 Jan 2027`). For free-form text, ask Port Desk to read it. Two more layouts are in [`samples/`](samples/).
+| | Actions |
+|---|---|
+| Reads | what needs attention today; one shipment with its documents and demurrage |
+| Analyses | truck order; cost on a chosen date; invoice check; draft request |
+| Writes | new shipment from an arrival notice; updates; follow-up tasks; saved request |
 
-## The ten agent actions (Port Desk)
+Ask it:
 
-| Group | Action | What it does |
-|---|---|---|
-| Read | `get-today` | What needs attention, worst first |
-| Read | `get-shipment` | One shipment with documents, LFD and cost to date |
-| Analyse | `plan-trucks` | Which containers first, the money avoided, and why |
-| Analyse | `cost-if-collected` | Cost for one shipment and date |
-| Analyse | `check-invoice` | Verifies the items the agent found, quote by quote |
-| Analyse | `draft-request` | Message to the billing party, text only |
-| Write | `create-shipment` | Shipment and document tasks from a pasted arrival notice |
-| Write | `update-shipment` | New ETA, document done, customs release or hold, gate-out, empty return |
-| Write | `create-follow-ups` | One task per overdue document or missing item, no duplicates |
-| Write | `save-request` | Saves the approved request as a comment |
+- "What needs attention today?"
+- "I have one truck. Which container first?"
+- "Check the invoice on this shipment."
 
-The six Read and Analyse actions are also exposed as Rovo MCP tools.
+Every write first shows a preview and asks for your confirmation. The code saves only if the second call matches what was previewed. The agent never does the sums: the same code as the screens does.
+
+## MCP tools
+
+Exposed through a `rovo:mcp` module, read and analyse only:
+
+`get-today`, `get-shipment`, `plan-trucks`, `cost-if-collected`, `check-invoice`, `draft-request`
 
 ## Architecture
 
-| Atlassian product | Used for | Why |
-|---|---|---|
-| Jira project page (UI Kit) | Port desk and Container file tabs | The work already lives in Jira |
-| Jira work items | One per shipment, one child or linked item per document | Assignable, searchable, permissioned |
-| Jira issue properties | Shipment record and invoice text | Stays with the work item |
-| Forge KVS | New-item index, user time zone, one-day eCFR cache | Small app data |
-| Rovo agent | Reads messy text, explains, prepares work | What a form cannot do |
-| Rovo MCP | Read and Analyse actions for MCP clients | Same engine, no second copy of the rules |
+![Architecture: the Jira page, the Rovo agent and MCP tools call Forge functions, which use one engine, Jira work items, Forge storage and eCFR](docs/img/architecture.png)
 
-`src/engine` holds every date, amount, ranking and rule decision as pure functions with no Forge imports. The screens, the resolvers and the agent all call it.
+Screens, agent and MCP tools all rest on one engine of pure functions (`src/engine`) that decides every date, amount, ranking and rule result; the screens also run it in the browser, so the slider answers at once. Shipments are Jira work items read and written as the current user, with the scopes `read:jira-work`, `write:jira-work` and `storage:app`, and one external host, `www.ecfr.gov`.
 
-## Safety
+## Rules used
 
-**Quote rule: no quote, no tick.** A quote counts only if it is really in the stored invoice text (ignoring spacing and case), and the value must appear inside it. Statements also need their key terms. A claim without such a quote is rejected and shown. "Not found" means not found in the pasted text, not proven absent. Text aimed at an AI is treated as data.
-
-**Confirm-first.** A write action first returns a preview and a token, a hash of the exact inputs and the current record. It saves only when called again with both unchanged. This guarantees that what is saved is what was previewed. The clear "yes" is asked for by the agent; code cannot prove a person said it. In the screens, every write has a confirm dialog.
-
-**Permissions.** Jira calls run as the current user.
-
-| Scope | Why |
+| Rule | Used for |
 |---|---|
-| `read:jira-work` | Read shipments, issue types, link types and permissions |
-| `write:jira-work` | Create work items, save properties and comments, close document tasks |
-| `storage:app` | The small KVS entries above |
+| [46 CFR 541.6](https://www.ecfr.gov/current/title-46/section-541.6) | What a demurrage or detention invoice must contain |
+| [46 CFR 541.7](https://www.ecfr.gov/current/title-46/section-541.7) | 30 days to issue the invoice |
+| [46 CFR 541.8](https://www.ecfr.gov/current/title-46/section-541.8) | At least 30 days to ask for mitigation, refund or waiver |
+| [46 CFR 545.5](https://www.ecfr.gov/current/title-46/section-545.5) | Why holds and closed terminals are listed as days to question |
+| [19 CFR 149.2](https://www.ecfr.gov/current/title-19/section-149.2) | ISF timing |
 
-**Egress.** One host, `www.ecfr.gov`, backend only. It is sent no user data. PortReady compares the live text of 541.5 to 541.8 with a saved copy and says whether it matches, has changed, or could not be reached.
+The app compares the live eCFR text of 541.5 to 541.8 with a saved copy, at most once a day when it succeeds, and says at the foot of the page whether it matches, has changed, or could not be reached.
 
-## Limits
+## Good to know
 
-- US dollars and calendar days only. Anything else says "cannot check".
-- Dates like `01/05/2027` are ambiguous and are not guessed. Use `5 Jan 2027` or `2027-01-05`.
-- Invoice text up to 20,000 characters. PDFs and images are not read.
-- Only ISF due dates come from regulation (19 CFR 149.2). Other document dates are working targets.
-- Customs holds and closed terminals are not treated as free (46 CFR 545.5). They are listed as days to question.
-- 541.7(b) gives non-vessel-operating carriers a different issuance clock. PortReady notes it and does not compute it.
-- While a customs hold is recorded, Customs release and Delivery order show "On hold" rather than "Overdue".
-- No vessel tracking. Nothing is sent outside Jira.
+- All sample data is fictional: containers, vessels, ports and companies.
+- The Rovo agent needs a Jira plan that includes Rovo. The screens work without it.
+- PortReady is not legal advice. It says what was not found and what to ask.
+- Loading samples adds 6 shipments and 48 document work items to the space.
+- You need permission to create and edit work items. The space needs a Task (or other standard) work type with the Labels field.
+- Amounts are read in US dollars and free time in calendar days. Anything else shows "cannot check".
+- Write dates like `5 Jan 2027` or `2027-01-05`. `01/05/2027` is ambiguous and is not guessed.
+- Invoices are pasted as text, up to 20,000 characters.
+- ISF timing comes from regulation. The other document due dates are working targets.
 
-## Run the tests
+More: [judge guide](docs/JUDGE_GUIDE.md), [privacy](docs/PRIVACY.md), [terms](docs/TERMS.md), [support](docs/SUPPORT.md).
+
+## Develop and test
+
+Node 22.12 or later.
 
 ```
 npm install
-npm test
+npm test          # 79 tests
+forge lint
 ```
 
-Node 22.12 or later. To develop: `forge deploy`, then `forge install`.
+To run your own copy, register it under your account first:
 
-## Licence
+```
+forge register
+forge deploy
+forge install
+```
+
+## License
 
 MIT
