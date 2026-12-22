@@ -4,6 +4,8 @@
 
 PortReady is an import desk inside Jira: missing documents, which container to collect first, the Last Free Day, and a check of demurrage invoices before they are paid. It is built for import coordinators at US importers and customs brokers.
 
+[Watch the demo (4:05)](https://youtu.be/aO4TB2mqKnQ) · [Judge guide](docs/JUDGE_GUIDE.md) · Built for Codegeist 2026
+
 ## Install (one click)
 
 Install it on a Jira Cloud site: [Install PortReady](https://developer.atlassian.com/console/install/02b7e646-1594-4bd8-b151-62a8eb5befa1?signature=AYABeNV%2Bftf7dGRVZE4NdmMTcfkAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBZHXEfrBrpCO0NeWISFaoYAAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDJBj%2BeYzGroVNfMA8AIBEIA7piuLlhVLGz70poJJii9skgCZES9EZ%2FQUrvSy2socfURtylcOp%2F%2BJTzaRc8%2BRrzfMV%2FknwatBfMwyKpwAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEKVtGgUCEc9VMNSyEaXrRBAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMhCA4dkPF%2F34tM7R%2BAgEQgDuAq13afMvPDNHvD8GRy3lzKso%2FSZaAURVXo9IayHNzr%2FZrrHUVW4%2BT%2BaYGgrhsLiUosvtgeYeN7E2LPAAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAZGXDPB56mrvgLivUuIAQqMAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyy7kA8AX52F0U9WyECARCAOwgjMyRM3VVYP3biT47L5i3yr146LdoW6%2BADOuLV7Z8yaqh0BdzVoM44kFWdJuswxp%2Bj%2BiZOBwealBHXAgAAAAAMAAAQAAAAAAAAAAAAAAAAAFBq97xi4A3IY1geGbs%2FUIb%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADI9d8k%2FQK5WVa5zcl7hApPfE4%2BLlX2io2d9HWpF5DJturYcc%2FDzdZ5sIT%2F154YnrYgml4EBNplIcTfGOaoLya2BFQk%3D&product=jira)
@@ -121,7 +123,7 @@ Node 22.12 or later.
 
 ```
 npm install
-npm test          # 108 tests
+npm test          # all tests should pass
 forge lint
 ```
 
