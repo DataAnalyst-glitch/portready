@@ -364,7 +364,7 @@ const DraftModal = ({ record, today, type, close, write, canComment }) => {
         <Stack space="space.100">
           <SectionMessage appearance={doc.ready ? 'information' : 'warning'}><Text>{doc.ready ? doc.status : `${doc.status}. Still needed: ${doc.missing.join(', ')}.`}</Text></SectionMessage>
           <Label labelFor="prepared">Select the text to copy it. PortReady sends nothing.</Label>
-          <TextArea id="prepared" minimumRows={18} value={text} onChange={(e) => setText(e.target.value)} />
+          <TextArea id="prepared" minimumRows={18} defaultValue={doc.text} onChange={(e) => setText(e.target.value)} />
         </Stack>
       </ModalBody>
       <ModalFooter>
@@ -407,7 +407,7 @@ const CommercialCheck = () => {
     <Stack space="space.075">
       <Heading size="small">CHECK THE SUPPLIER'S COMMERCIAL INVOICE</Heading>
       <Label labelFor="ci">Paste it here. It is checked against 19 CFR 141.86(a) and not saved.</Label>
-      <TextArea id="ci" minimumRows={4} value={text} onChange={(e) => { setText(e.target.value); setResult(null); }} />
+      <TextArea id="ci" minimumRows={4} onChange={(e) => { setText(e.target.value); setResult(null); }} />
       <Inline><Button isDisabled={!text.trim()} onClick={() => setResult(checkCommercialInvoice(text))}>Check invoice contents</Button></Inline>
       {result && (
         <Stack space="space.075">
