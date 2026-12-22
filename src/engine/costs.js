@@ -1,8 +1,9 @@
 // What a shipment costs, why, when and to whom. Only from stored values and dated rules.
-import { addDays, diffDays, money, shortDate } from './core.js';
+import { addDays, diffDays, money, shortDate, tableMoney } from './core.js';
 import { atTerminal, costAt } from './shipment.js';
 import { HMF_RATE, MPF_LIMITS, MPF_RATE } from '../rules/fees.js';
 import { rule } from '../rules/index.js';
+import { ENTRY_SUMMARY_DUE } from './papers.js';
 
 export const ESTIMATE_LABEL = 'Estimate for a formal entry; exemptions are not applied';
 
@@ -31,7 +32,7 @@ export function costPlan(record, today) {
   const rate = trade.dutyRate !== undefined ? Number(trade.dutyRate) : null;
   add('Customs duty', value !== null && rate !== null ? Math.round((value * rate) / 100) : null,
     rate !== null ? `${trade.dutyRate} percent, your rate` : 'The rate depends on the HTS classification', 'summaryTime',
-    'Within 10 working days after entry', 'CBP',
+    ENTRY_SUMMARY_DUE, 'CBP',
     rate !== null ? needsValue : 'Needs the HTS number and duty rate from your customs broker');
 
   const terms = 'On the invoice due date';
@@ -47,10 +48,13 @@ export function costPlan(record, today) {
 
   for (const row of rows) if (row.cost.startsWith('Demurrage')) row.source = 'Your tariff: free days and daily rates on this shipment';
 
+  const fmt = tableMoney(rows.map((r) => r.cents));
+  for (const row of rows) if (row.cents !== null) row.amount = fmt(row.cents);
+
   const counted = rows.filter((r) => r.cost !== 'Demurrage if collected tomorrow');
   const known = counted.filter((r) => r.cents !== null);
   const left = counted.filter((r) => r.cents === null).map((r) => r.cost.toLowerCase());
-  const total = known.length ? money(known.reduce((sum, r) => sum + r.cents, 0)) : 'cannot check';
+  const total = known.length ? fmt(known.reduce((sum, r) => sum + r.cents, 0)) : 'cannot check';
   return {
     rows,
     total,

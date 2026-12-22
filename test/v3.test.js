@@ -56,7 +56,7 @@ test('the cost plan for the $50,000 sample', () => {
 test('a duty rate entered by the user is shown as their rate', () => {
   const r = full();
   const duty = costPlan({ ...r, trade: { ...r.trade, dutyRate: '3' } }, D).rows[2];
-  assert.equal(duty.amount, '$1,500');
+  assert.equal(duty.amount, '$1,500.00');
   assert.match(duty.why, /your rate/);
 });
 test('with no customs value nothing is assumed', () => {
@@ -179,3 +179,13 @@ test('commercial invoice: a claim without a real quote gets no tick', () => {
   assert.equal(result.rejected.length, 1);
 });
 test('commercial invoice: empty text cannot be checked', () => assert.equal(checkCommercialInvoice('').ok, false));
+
+// ---- US party, 142.3(a)(6) ----
+test('broker instructions name the US party, or say it is needed', () => {
+  const line = (record) => prepareDocument('broker-instructions', record, D).text.split('\n').find((l) => l.includes('142.3(a)(6)'));
+  const r = full();
+  assert.ok(line(r).endsWith(`19 CFR 142.3(a)(6): ${r.trade.importerName}`));
+  assert.ok(line({ ...r, trade: { shipTo: 'Sample Yard' } }).endsWith(': Sample Yard'));
+  assert.ok(line(bare()).endsWith('[NEEDED: US party name and street address]'));
+  assert.ok(rule('identification'));
+});

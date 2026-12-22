@@ -5,6 +5,7 @@ import { TRADE_FIELDS } from './trade.js';
 import { rule } from '../rules/index.js';
 
 export const DEPENDS_NOTE = 'Depends on the goods: other agency documents, 19 CFR 142.3(a)(5). Ask your customs broker.';
+export const ENTRY_SUMMARY_DUE = 'Within 10 working days after entry, if not filed with the entry (19 CFR 142.12(b))';
 export const PORT_NOTE = 'These federal papers are the same at every US seaport. Terminal charges depend on the terminal\'s own tariff, which you enter.';
 
 const tradeLabel = Object.fromEntries(TRADE_FIELDS);
@@ -49,7 +50,8 @@ export function documentPlan(record, today) {
   rows.splice(7, 0, {
     key: 'entrySummary',
     paper: 'Entry summary and estimated duties',
-    why: `Within 10 working days after entry (${summary.rule})`,
+    why: `Entry summary with estimated duties (${summary.rule})`,
+    dueText: ENTRY_SUMMARY_DUE,
     tradePractice: false,
     rules: [summary],
     who: 'Customs broker',
@@ -69,7 +71,7 @@ export const planForAgent = (record, today) => ({
     why: p.why,
     quotes: p.rules.map((r) => ({ rule: r.rule, quote: r.quote, link: r.url })),
     whoProvides: p.who,
-    documentDue: p.documentDue ? shortDate(p.documentDue) : null,
+    documentDue: p.documentDue ? shortDate(p.documentDue) : p.dueText || null,
     legalDeadline: p.legalDeadline ? shortDate(p.legalDeadline) : null,
     status: p.status,
     missing: p.missing,

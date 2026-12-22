@@ -67,6 +67,7 @@ export function prepareDocument(type, record, today) {
       'Entry papers, 19 CFR 142.3(a):',
       ...listed.map(([key, name]) => `- ${name}: ${have(key) ? 'received' : v('', name.toLowerCase())}`),
       '- Other agency documents, 142.3(a)(5): please tell us if these goods need any.',
+      `- US party to identify on the entry documents, 19 CFR 142.3(a)(6): ${v(t.importerName || t.shipTo, 'US party name and street address')}`,
     ];
   } else if (type === 'delivery-order') {
     lines = [

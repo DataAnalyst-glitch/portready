@@ -5,7 +5,7 @@ import ForgeReconciler, {
   TabPanel, Tabs, Text, TextArea, Textfield, xcss,
 } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
-import { addDays, diffDays, money, plural, shortDate } from '../engine/core.js';
+import { addDays, diffDays, money, plural, shortDate, tableMoney } from '../engine/core.js';
 import { MAX_TEXT, checkInvoice, draftRequest } from '../engine/invoice.js';
 import { withInvoiceFlag } from '../engine/changes.js';
 import { ruleStatus } from '../engine/rules.js';
@@ -83,7 +83,7 @@ const PortDesk = ({ data, today, open, ask, loadSamples, newShipment, canCreate 
         <Heading size="small">PICK UP TODAY</Heading>
         <Inline space="space.100" alignBlock="center">
           <Label labelFor="trucks">Trucks today</Label>
-          <Textfield id="trucks" type="number" width="xsmall" value={trucks} onChange={(e) => setTrucks(e.target.value)} />
+          <Textfield id="trucks" type="number" width="xsmall" defaultValue="1" onChange={(e) => setTrucks(e.target.value)} />
         </Inline>
         {view.trucksError && <Text>{view.trucksError}</Text>}
         {view.pickUp.length ? table(['#', 'Container', 'Vessel / voyage', 'Last Free Day (LFD)', 'Demurrage today', 'If collected tomorrow'], view.pickUp.map((x, i) => [
@@ -176,6 +176,7 @@ const InvoiceCheck = ({ record, write, ask, setNotice, canEdit, canComment }) =>
   const [confirmed, setConfirmed] = useState(record.invoiceConfirmed);
   const [checked, setChecked] = useState(!!record.invoiceText);
   const [draft, setDraft] = useState(null);
+  const [draftText, setDraftText] = useState('');
   const [pick, setPick] = useState(null);
   const [line, setLine] = useState('');
   const [showFound, setShowFound] = useState(false);
@@ -218,7 +219,7 @@ const InvoiceCheck = ({ record, write, ask, setNotice, canEdit, canComment }) =>
       {result?.ok && (
         <Stack space="space.150">
           <SectionMessage appearance={result.needsQuestion ? 'warning' : 'information'}><Text>{result.headline}</Text></SectionMessage>
-          {table(['Billed', 'Recalculated', 'Difference', 'Ask by'], [[<Text>{money(result.billed)}</Text>, <Text>{money(result.recalculated)}</Text>, <Text>{money(result.difference)}</Text>, <Text>{result.askBy ? shortDate(result.askBy) : 'cannot check'}</Text>]])}
+          {table(['Billed', 'Recalculated', 'Difference', 'Ask by'], [[...[result.billed, result.recalculated, result.difference].map((c, i, all) => <Text>{tableMoney(all)(c)}</Text>), <Text>{result.askBy ? shortDate(result.askBy) : 'cannot check'}</Text>]])}
           <Text>{result.askBy ? 'Ask by: at least 30 days from the invoice date, 541.8(a).' : 'No invoice date found, so the ask-by date cannot be checked.'}</Text>
           {result.issuance && <Text>{result.issuance.text}</Text>}
           {result.insideFree.length > 0 && <Text>{`Charged inside the printed free time: ${result.insideFree.map(shortDate).join(', ')}`}</Text>}
@@ -234,15 +235,15 @@ const InvoiceCheck = ({ record, write, ask, setNotice, canEdit, canComment }) =>
               <Label labelFor="pick">Item</Label>
               <Select inputId="pick" value={pick} onChange={setPick} options={open.map((i) => ({ label: i.name, value: i.item }))} />
               <Label labelFor="line">Line from the invoice</Label>
-              <Textfield id="line" value={line} onChange={(e) => setLine(e.target.value)} />
+              <Textfield key={Object.keys(confirmed).length} id="line" onChange={(e) => setLine(e.target.value)} />
               <Inline><Button onClick={addLine}>Confirm line</Button></Inline>
             </Stack>
           )}
-          <Inline><Button appearance="primary" onClick={() => setDraft(draftRequest(result, record))}>Draft request</Button></Inline>
+          <Inline><Button appearance="primary" onClick={() => { const made = draftRequest(result, record); setDraftText(made); setDraft(made); }}>Draft request</Button></Inline>
         </Stack>
       )}
       <Label labelFor="invoice">Paste the demurrage or detention invoice</Label>
-      <TextArea id="invoice" minimumRows={6} value={text} onChange={(e) => { setText(e.target.value); setConfirmed({}); setChecked(false); }} />
+      <TextArea id="invoice" minimumRows={6} defaultValue={record.invoiceText} onChange={(e) => { setText(e.target.value); setConfirmed({}); setChecked(false); }} />
       {tooLong && <Text>{`This text is longer than ${MAX_TEXT} characters. Paste only the invoice.`}</Text>}
       <Inline space="space.100" shouldWrap>
         <Button appearance={result ? 'default' : 'primary'} isDisabled={!text.trim() || tooLong} onClick={() => setChecked(true)}>Check invoice</Button>
@@ -258,12 +259,12 @@ const InvoiceCheck = ({ record, write, ask, setNotice, canEdit, canComment }) =>
               <Stack space="space.100">
                 <Text>Edit as needed. PortReady sends nothing: copy it, or save it as a comment.</Text>
                 <Label labelFor="draft">Message</Label>
-                <TextArea id="draft" minimumRows={14} value={draft} onChange={(e) => setDraft(e.target.value)} />
+                <TextArea id="draft" minimumRows={14} defaultValue={draft} onChange={(e) => setDraftText(e.target.value)} />
               </Stack>
             </ModalBody>
             <ModalFooter>
               <Button appearance="subtle" onClick={() => setDraft(null)}>Close</Button>
-              <Button appearance="primary" isDisabled={!canComment} onClick={() => { write({ title: 'Save this request to Jira?', body: `It is added as a comment on ${record.key}.`, name: 'saveRequest', payload: { key: record.key, text: draft } }); setDraft(null); }}>Save to Jira</Button>
+              <Button appearance="primary" isDisabled={!canComment} onClick={() => { write({ title: 'Save this request to Jira?', body: `It is added as a comment on ${record.key}.`, name: 'saveRequest', payload: { key: record.key, text: draftText } }); setDraft(null); }}>Save to Jira</Button>
             </ModalFooter>
           </Modal>
         )}
@@ -293,7 +294,7 @@ const UpdateForm = ({ record, today, close, write }) => {
         <Stack space="space.100">
           <Label labelFor="change">What happened</Label>
           <Select inputId="change" value={change} onChange={setChange} options={CHANGE_OPTIONS} />
-          {needsDate && <><Label labelFor="date">Date</Label><DatePicker id="date" value={date} onChange={setDate} /></>}
+          {needsDate && <><Label labelFor="date">Date</Label><DatePicker id="date" defaultValue={today} onChange={setDate} /></>}
         </Stack>
       </ModalBody>
       <ModalFooter>
@@ -466,7 +467,7 @@ const ContainerFile = ({ record, records, today, open, write, ask, setNotice, pe
             {p.missing.length > 0 && <Text>{`Missing: ${p.missing.join(', ')}`}</Text>}
           </Stack>,
           <Text>{p.who}</Text>,
-          <Text>{p.documentDue ? shortDate(p.documentDue) : p.key === 'entrySummary' ? 'After entry' : 'Not known'}{p.legalDeadline ? ` (legal limit ${shortDate(p.legalDeadline)})` : ''}</Text>,
+          <Text>{p.documentDue ? shortDate(p.documentDue) : p.dueText || 'Not known'}{p.legalDeadline ? ` (legal limit ${shortDate(p.legalDeadline)})` : ''}</Text>,
           p.status === 'Not tracked here' ? <Text>{p.status}</Text> : <Word>{p.status}</Word>,
           <Inline space="space.050" shouldWrap>
             {p.draft && (p.status !== 'Done' || p.missing.length > 0) && <Button spacing="compact" onClick={() => setDraftType(p.draft)}>Prepare draft</Button>}

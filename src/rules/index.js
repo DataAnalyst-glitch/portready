@@ -15,6 +15,7 @@ const QUOTES = {
   commercialInvoice: [19, '142.3', '(a)(3)', 'A commercial invoice, except that in those instances listed in'],
   packingList: [19, '142.3', '(a)(4)', 'A packing list, where appropriate.'],
   otherDocs: [19, '142.3', '(a)(5)', 'Other documents which may be required by CBP or other Federal, State, or local agencies for a particular shipment.'],
+  identification: [19, '142.3', '(a)(6)', 'the name, street address, and appropriate identification number of that person'],
   entryTime: [19, '142.2', '(a)', 'will be entered within 15 calendar days after landing from a vessel'],
   summaryTime: [19, '142.12', '(b)', 'shall be filed, with estimated duties attached, within 10 working days after the time of entry'],
   invoiceContents: [19, '141.86', '(a)', 'Each invoice of imported merchandise, must set forth the following information'],

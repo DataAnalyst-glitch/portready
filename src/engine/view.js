@@ -1,5 +1,5 @@
 // What the screens and the agent show. Pure: built only from stored values and existing engine results.
-import { addDays, diffDays, isDate, money, plural, shortDate } from './core.js';
+import { addDays, diffDays, isDate, money, plural, shortDate, tableMoney } from './core.js';
 import { atTerminal, costAt, costToDate, documentStatus, lfdOf, truckPlan } from './shipment.js';
 import { checkInvoice } from './invoice.js';
 
@@ -76,27 +76,31 @@ export function deskView(records, today, trucks) {
   const ranked = plan.ok ? plan : truckPlan(groups.pickUp, 0, today);
   const order = [...ranked.collect, ...ranked.later, ...ranked.unknown];
   const send = new Set(plan.ok ? plan.collect.map((c) => c.key) : []);
+  const pickFmt = tableMoney(order.flatMap((c) => {
+    const r = groups.pickUp.find((x) => x.key === c.key);
+    return [costAt(r, today).total, costAt(r, addDays(today, 1)).total];
+  }));
   const pickUp = order.map((c) => {
     const r = groups.pickUp.find((x) => x.key === c.key);
     const now = costAt(r, today);
     const next = costAt(r, addDays(today, 1));
-    return { r, send: send.has(r.key), lfd: lfdOf(r), status: lfdStatus(r, today), today: now.ok ? money(now.total) : 'cannot check', tomorrow: next.ok ? money(next.total) : 'cannot check' };
+    return { r, send: send.has(r.key), lfd: lfdOf(r), status: lfdStatus(r, today), today: now.ok ? pickFmt(now.total) : 'cannot check', tomorrow: next.ok ? pickFmt(next.total) : 'cannot check' };
   });
 
   const byLfd = (a, b) => String(lfdOf(a)).localeCompare(String(lfdOf(b)));
+  const holdFmt = tableMoney(groups.hold.map((r) => costAt(r, today).total));
   const hold = groups.hold.sort(byLfd).map((r) => {
     const now = costAt(r, today);
-    return { r, hold: r.hold || 'Customs release not received', lfd: lfdOf(r), status: lfdStatus(r, today), today: now.ok ? money(now.total) : 'cannot check', next: r.hold ? 'Clear the customs hold' : 'Get customs release' };
+    return { r, hold: r.hold || 'Customs release not received', lfd: lfdOf(r), status: lfdStatus(r, today), today: now.ok ? holdFmt(now.total) : 'cannot check', next: r.hold ? 'Clear the customs hold' : 'Get customs release' };
   });
 
   const water = groups.water
     .sort((a, b) => String(a.eta).localeCompare(String(b.eta)))
     .map((r) => ({ r, paper: openPapers(r, today).find((d) => d.due) || null }));
 
-  const invoices = groups.invoices.map((r) => {
-    const result = checkInvoice(r.invoiceText, { confirmed: r.invoiceConfirmed || {} }, r);
-    return { r, billed: money(result.billed), recalculated: money(result.recalculated), difference: money(result.difference), askBy: result.askBy };
-  });
+  const checked = groups.invoices.map((r) => ({ r, result: checkInvoice(r.invoiceText, { confirmed: r.invoiceConfirmed || {} }, r) }));
+  const invoiceFmt = tableMoney(checked.flatMap(({ result }) => [result.billed, result.recalculated, result.difference]));
+  const invoices = checked.map(({ r, result }) => ({ r, billed: invoiceFmt(result.billed), recalculated: invoiceFmt(result.recalculated), difference: invoiceFmt(result.difference), askBy: result.askBy }));
 
   const closed = groups.closed.map((r) => ({ r, note: r.emptyReturned ? 'empty returned' : 'collected, empty not returned' }));
   const running = records.filter((r) => !r.pickedUp).reduce((sum, r) => sum + (costToDate(r, today) || 0), 0);

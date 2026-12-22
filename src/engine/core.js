@@ -75,12 +75,18 @@ export function findMoney(text) {
   }));
 }
 
-export function money(cents) {
+/** Formatter for the amounts of one table: if any has cents, all show two decimals. */
+export const tableMoney = (list) => {
+  const exact = list.some((c) => Number.isFinite(c) && c % 100 !== 0);
+  return (cents) => money(cents, exact);
+};
+
+export function money(cents, exact = false) {
   if (cents === null || cents === undefined) return CANNOT;
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(cents);
   const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+$)/g, ',');
-  return `${sign}$${whole}${abs % 100 ? `.${pad(abs % 100)}` : ''}`;
+  return `${sign}$${whole}${exact || abs % 100 ? `.${pad(abs % 100)}` : ''}`;
 }
 
 export const shortDate = (iso) =>
