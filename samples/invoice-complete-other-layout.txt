@@ -1,0 +1,29 @@
+SAMPLE  --  EXAMPLE TERMINAL SERVICES  --  STATEMENT OF DEMURRAGE (not a real charge)
+
+Issue date: Jan 12, 2027
+Pay by: Feb 11, 2027
+
+B/L No: SMPLBL000007
+Container #: SMPU 000007-0
+POD: Port Sample West
+Why you received this: you are billed as the consignee and are responsible for these charges.
+
+Date available: Jan 2, 2027
+Free days: 4
+First free day: Jan 2, 2027
+Last free day: Jan 5, 2027
+
+Jan 6, 2027   Demurrage   $150.00
+Jan 7, 2027   Demurrage   $150.00
+Jan 8, 2027   Demurrage   $150.00
+
+Rate: $150.00 per day
+Terminal schedule: SAMPLE Schedule 9, section 2
+Balance due: USD 450.00
+
+Questions: call +1 555 010 0199 or email disputes@sampleterminal.example
+How to request a waiver or refund and what to send: https://sampleterminal.example/disputes
+You may request mitigation, refund or waiver within 45 days of issue.
+We will respond to each request within 30 days.
+Our charges are consistent with the Federal Maritime Commission rules on demurrage, including 46 CFR 545.5.
+Our performance did not cause or contribute to the invoiced charges.

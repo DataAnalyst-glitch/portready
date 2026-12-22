@@ -1,0 +1,10 @@
+SAMPLE - FWD: fwd: arrival info!!  (not a real shipment)
+
+hi team, pasting what came in, sorry for the mess
+vsl SAMPLE VESSEL GROVE  voy SV208
+BL# SMPLBL000008     cntr SMPU 000008-0 (40HC)
+discharging Port Sample East, eta 2027-01-18 (was the 16th, ignore that)
+loaded origin 2026-12-28
+free time: 5 calendar days once available
+demurrage after that $150/day
+pls sort trucking. thx
