@@ -29,5 +29,5 @@ export const matches = (xml) => {
 export const ruleStatus = {
   match: (date) => ({ state: 'match', message: `Rule text matches the official eCFR, current to ${date}`, url: OFFICIAL_URL }),
   changed: () => ({ state: 'changed', message: 'The official text has changed. Review the checks before relying on them.', url: OFFICIAL_URL }),
-  unreachable: () => ({ state: 'unreachable', message: `eCFR could not be reached. Using the text saved on ${SNAPSHOT.date}.`, url: OFFICIAL_URL }),
+  unreachable: () => ({ state: 'unreachable', message: `Using the official text saved on ${SNAPSHOT.date}. eCFR is not answering right now; PortReady will check again.`, url: OFFICIAL_URL }),
 };

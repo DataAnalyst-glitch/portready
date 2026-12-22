@@ -299,7 +299,7 @@ test('the saved rule text matches the eCFR download, and a change is detected', 
   assert.equal(matches(xml), true);
   assert.equal(matches(xml.replace('thirty (30) calendar days', 'fifteen (15) calendar days')), false);
   assert.equal(extractSections('<nothing/>'), null);
-  assert.match(ruleStatus.unreachable().message, /saved on/);
+  assert.match(ruleStatus.unreachable().message, /^Using the official text saved on \d{4}-\d{2}-\d{2}\. eCFR is not answering right now; PortReady will check again\.$/);
 });
 
 // ---- sample loading (B1) ----
