@@ -16,6 +16,7 @@ import { DEPENDS_NOTE, PORT_NOTE, documentPlan } from '../engine/papers.js';
 import { costPlan } from '../engine/costs.js';
 import { DRAFT_TYPES, prepareDocument } from '../engine/drafts.js';
 import { TRADE_FIELDS } from '../engine/trade.js';
+import { checkCommercialInvoice } from '../engine/commercial.js';
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const localToday = () => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -48,7 +49,7 @@ const Section = ({ title, count, empty, head, rows }) => (
   </Stack>
 );
 
-const number = (r, open) => <Button appearance="link" spacing="compact" onClick={() => open(r.key)}>{label(r)}</Button>;
+const number = (r, open) => <Button appearance="subtle" spacing="compact" onClick={() => open(r.key)}>{label(r)}</Button>;
 const day = (iso) => <Text>{iso ? shortDate(iso) : 'Not known'}</Text>;
 
 const PortDesk = ({ data, today, open, ask, loadSamples, newShipment, canCreate }) => {
@@ -399,6 +400,27 @@ const TradeModal = ({ record, close, write }) => {
   );
 };
 
+const CommercialCheck = () => {
+  const [text, setText] = useState('');
+  const [result, setResult] = useState(null);
+  return (
+    <Stack space="space.075">
+      <Heading size="small">CHECK THE SUPPLIER'S COMMERCIAL INVOICE</Heading>
+      <Label labelFor="ci">Paste it here. It is checked against 19 CFR 141.86(a) and not saved.</Label>
+      <TextArea id="ci" minimumRows={4} value={text} onChange={(e) => { setText(e.target.value); setResult(null); }} />
+      <Inline><Button isDisabled={!text.trim()} onClick={() => setResult(checkCommercialInvoice(text))}>Check invoice contents</Button></Inline>
+      {result && (
+        <Stack space="space.075">
+          <Heading size="small">{result.headline}</Heading>
+          {result.ok && table(['Item', 'Status', 'Line found'], result.items.map((i) => [<Text>{`${i.name} (${i.rule})`}</Text>, <Word>{i.status}</Word>, <Text>{i.quote || ''}</Text>]))}
+          {result.ok && <Text>{result.note}</Text>}
+          {result.ok && <Link href={result.link} openNewTab>Read 19 CFR 141.86 on eCFR</Link>}
+        </Stack>
+      )}
+    </Stack>
+  );
+};
+
 const ContainerFile = ({ record, records, today, open, write, ask, setNotice, permissions, updating, setUpdating }) => {
   const [why, setWhy] = useState(null);
   const [draftType, setDraftType] = useState(null);
@@ -464,7 +486,7 @@ const ContainerFile = ({ record, records, today, open, write, ask, setNotice, pe
           <Stack space="space.050">
             <Text>{c.why}</Text>
             {c.rule && <Link href={c.url} openNewTab>{c.rule}</Link>}
-            {c.source && <Link href={c.sourceUrl} openNewTab>{`Limits: ${c.source}`}</Link>}
+            {c.source && (c.sourceUrl ? <Link href={c.sourceUrl} openNewTab>{`Limits: ${c.source}`}</Link> : <Text>{c.source}</Text>)}
           </Stack>,
           <Text>{c.whenDue}</Text>,
           <Text>{c.paidTo}</Text>,
@@ -483,6 +505,8 @@ const ContainerFile = ({ record, records, today, open, write, ask, setNotice, pe
       <ModalTransition>
         {editTrade && <TradeModal record={record} close={() => setEditTrade(false)} write={write} />}
       </ModalTransition>
+
+      <CommercialCheck key={record.key} />
 
       <InvoiceCheck key={`${record.key}:${record.invoiceText.length}`} record={record} write={write} ask={ask} setNotice={setNotice} canEdit={permissions.edit} canComment={permissions.comment} />
 

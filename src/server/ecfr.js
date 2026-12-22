@@ -4,6 +4,7 @@ import api from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { matches, ruleStatus } from '../engine/rules.js';
 import { TITLE19_SECTIONS, sectionText } from '../rules/text.js';
+import { RULES_KEY } from './keys.js';
 import { SNAPSHOT19 } from '../rules/snapshot19.js';
 
 const BASE = 'https://www.ecfr.gov/api/versioner/v1';
@@ -18,7 +19,7 @@ async function get(url) {
 }
 
 export async function ruleCheck(now = Date.now()) {
-  const cached = await kvs.get('ecfr-v3');
+  const cached = await kvs.get(RULES_KEY);
   if (cached && now - cached.at < DAY) return cached.status;
   let status;
   try {
@@ -43,6 +44,6 @@ export async function ruleCheck(now = Date.now()) {
     status = ruleStatus.unreachable();
   }
   // A failure is retried after an hour rather than a day.
-  await kvs.set('ecfr-v3', { at: status.state === 'unreachable' ? now - DAY + 3600000 : now, status });
+  await kvs.set(RULES_KEY, { at: status.state === 'unreachable' ? now - DAY + 3600000 : now, status });
   return status;
 }

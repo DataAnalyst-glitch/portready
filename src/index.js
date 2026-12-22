@@ -15,4 +15,5 @@ export {
   costPlanAction as costPlan,
   prepareDocumentAction as prepareDocument,
   saveDocument,
+  checkCommercialInvoiceAction as checkCommercialInvoice,
 } from './server/actions.js';

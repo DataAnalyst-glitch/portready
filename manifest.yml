@@ -64,6 +64,7 @@ modules:
         Which action:
         - "What do we need" or "which papers": document-plan.
         - "How much" or "why are we paying": cost-plan.
+        - A supplier's commercial invoice pasted by the person: check-commercial-invoice with its exact text.
         - "Prepare", "draft" or "write": prepare-document. Types: isf-sheet, broker-instructions, delivery-order,
           supplier-chaser, arrival-notice-request, hold-inquiry. Show its text unchanged, and say what is still needed.
         - After a morning summary, offer the single most useful next piece of work, for example
@@ -111,6 +112,7 @@ modules:
         - cost-plan
         - prepare-document
         - save-document
+        - check-commercial-invoice
 
   rovo:mcp:
     - key: portready-mcp
@@ -126,6 +128,7 @@ modules:
         - document-plan
         - cost-plan
         - prepare-document
+        - check-commercial-invoice
 
   action:
     - key: get-today
@@ -411,6 +414,23 @@ modules:
           required: false
           description: "Token from the preview. Send only after the person says yes."
 
+    - key: check-commercial-invoice
+      name: Check commercial invoice
+      function: checkCommercialInvoice
+      actionVerb: GET
+      description: Checks a pasted supplier commercial invoice against 19 CFR 141.86(a). No quote, no tick. Saves nothing.
+      inputs:
+        text:
+          title: Invoice text
+          type: string
+          required: true
+          description: The commercial invoice exactly as pasted.
+        fields:
+          title: Claims
+          type: string
+          required: false
+          description: A JSON array of {item, value, quote} for items 1 to 11.
+
   function:
     - key: resolver
       handler: index.resolver
@@ -444,3 +464,5 @@ modules:
       handler: index.prepareDocument
     - key: saveDocument
       handler: index.saveDocument
+    - key: checkCommercialInvoice
+      handler: index.checkCommercialInvoice

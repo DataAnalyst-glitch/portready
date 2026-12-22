@@ -2,6 +2,7 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { DOCUMENTS, documentStatus } from '../engine/shipment.js';
+import { docsKey, indexKey } from './keys.js';
 import { withSampleTrade } from '../engine/trade.js';
 
 const PROP = 'portready';
@@ -48,7 +49,6 @@ const toRecord = (issue) => {
   return withSampleTrade({ ...data, key: issue.key, invoiceText: invoice?.text || '', invoiceConfirmed: invoice?.confirmed || {} });
 };
 
-const indexKey = (projectKey) => `index:${projectKey}`;
 
 export async function listShipments(projectKey) {
   const scope = validProjectKey(projectKey) ? `project = "${projectKey}" AND ` : '';
@@ -164,7 +164,7 @@ export async function createParent(projectKey, record) {
 
 /** Document work items already made for a shipment, so a repeated call never duplicates them. */
 async function existingDocs(projectKey, key, hasSubtasks) {
-  const found = { ...((await kvs.get(`docs:${key}`)) || {}) };
+  const found = { ...((await kvs.get(docsKey(key))) || {}) };
   const scope = hasSubtasks ? ` AND parent = ${key}` : '';
   let nextPageToken;
   for (let page = 0; page < 10; page += 1) {
@@ -207,7 +207,7 @@ export async function createDocuments(projectKey, record, today) {
     properties: [{ key: 'portready-doc', value: { shipment: record.key, document: d.key } }],
   })));
   const docKeys = { ...have, ...Object.fromEntries(missing.map((d, i) => [d.key, created[i].key])) };
-  await kvs.set(`docs:${record.key}`, docKeys);
+  await kvs.set(docsKey(record.key), docKeys);
   await Promise.all(DOCUMENTS.filter((d) => record.docsDone?.[d.key]).map((d) => closeIssue(docKeys[d.key])));
   // Saved last: a complete set of docKeys means this step finished.
   await saveRecord(record.key, { ...record, docKeys });

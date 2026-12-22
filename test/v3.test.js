@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import * as keys from '../src/server/keys.js';
+import { checkCommercialInvoice } from '../src/engine/commercial.js';
 import { addDays } from '../src/engine/core.js';
 import { sampleShipments } from '../src/engine/samples.js';
 import { documentStatus, lfdOf } from '../src/engine/shipment.js';
@@ -151,3 +153,29 @@ test('a write needs a matching token and writes once', async () => {
   assert.equal((await go(token)).saved, true);
   assert.equal(writes, 1);
 });
+
+// ---- storage keys ----
+test('no storage key contains an account id', () => {
+  const account = '712020:abcdef12-3456-7890-abcd-ef1234567890';
+  for (const key of [keys.tzKey('POR'), keys.indexKey('POR'), keys.docsKey('POR-1'), keys.RULES_KEY]) assert.ok(!key.includes(account), key);
+  const sources = readdirSync(new URL('../src/', import.meta.url), { recursive: true }).filter((f) => /\.jsx?$/.test(f) && !/snapshot/i.test(f)).map((f) => file(`../src/${f.replace(/\\/g, '/')}`));
+  const uses = sources.flatMap((s) => [...s.matchAll(/kvs\.(get|set|delete)\(([A-Za-z_]+)/g)].map((m) => `${m[1]} ${m[2]}`));
+  const calls = sources.flatMap((s) => s.match(/kvs\.(get|set|delete)\(/g) || []);
+  assert.equal(uses.length, calls.length, 'every key comes from keys.js');
+  for (const use of uses) assert.match(use, /^(get|set|delete) (tzKey|indexKey|docsKey|RULES_KEY)$|^delete oldTzKey$/);
+});
+
+// ---- commercial invoice ----
+test('commercial invoice: found lines are quoted, missing ones are named', () => {
+  const text = 'Seller: Sample Co\nCountry of origin: Sampleland\nCurrency: USD\nDescription: Sample cups\nQuantity: 100 pcs\nUnit price: USD 2.00';
+  const result = checkCommercialInvoice(text);
+  for (const item of result.items) if (item.status === 'Found') assert.ok(text.includes(item.quote));
+  assert.ok(result.missing.some((m) => m.startsWith('Port of entry')));
+  assert.equal(result.items.find((i) => i.item === '10').status, 'Found');
+});
+test('commercial invoice: a claim without a real quote gets no tick', () => {
+  const result = checkCommercialInvoice('Currency: USD', [{ item: '1', value: 'Port Sample', quote: 'Port of entry: Port Sample' }]);
+  assert.equal(result.items[0].status, 'Not found');
+  assert.equal(result.rejected.length, 1);
+});
+test('commercial invoice: empty text cannot be checked', () => assert.equal(checkCommercialInvoice('').ok, false));

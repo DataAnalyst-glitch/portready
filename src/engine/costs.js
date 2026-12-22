@@ -37,13 +37,15 @@ export function costPlan(record, today) {
   const terms = 'On the invoice due date';
   if (record.pickedUp || atTerminal(record, today)) {
     const now = costAt(record, record.pickedUp || today);
-    add('Demurrage so far', now.ok ? now.total : null, now.sentence, 'invoiceDue', terms, 'Billing party on the invoice', 'cannot check');
+    add('Demurrage so far', now.ok ? now.total : null, now.sentence, null, terms, 'Billing party on the invoice', 'cannot check');
     if (!record.pickedUp) {
       const next = costAt(record, addDays(today, 1));
       add('Demurrage if collected tomorrow', next.ok ? next.total : null,
         next.ok && now.ok ? `${money(next.total - now.total)} more than today, at your tariff rates` : next.sentence, null, terms, 'Billing party on the invoice', 'cannot check');
     }
   }
+
+  for (const row of rows) if (row.cost.startsWith('Demurrage')) row.source = 'Your tariff: free days and daily rates on this shipment';
 
   const counted = rows.filter((r) => r.cost !== 'Demurrage if collected tomorrow');
   const known = counted.filter((r) => r.cents !== null);

@@ -11,6 +11,8 @@ import { costPlan } from '../engine/costs.js';
 import { prepareDocument } from '../engine/drafts.js';
 import { requireToken, tokenFor } from './confirm.js';
 import * as store from './store.js';
+import { tzKey } from './keys.js';
+import { checkCommercialInvoice } from '../engine/commercial.js';
 
 const previewOf = ({ eta, loadingDate, availableDate, freeStart, ...rest }) => ({
   ...rest,
@@ -20,8 +22,8 @@ const previewOf = ({ eta, loadingDate, availableDate, freeStart, ...rest }) => (
   freeTimeStartsOn: dateOrNull(freeStart),
 });
 
-async function todayFor(accountId) {
-  const timeZone = (accountId && (await kvs.get(`tz:${accountId}`))) || 'UTC';
+async function todayFor(projectKey) {
+  const timeZone = (projectKey && (await kvs.get(tzKey(projectKey)))) || 'UTC';
   try {
     return { today: new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), timeZone };
   } catch {
@@ -34,13 +36,13 @@ function where(payload, context) {
   const jira = payload?.context?.jira || context?.jira || {};
   const issueKey = [payload?.issueKey, jira.issueKey].map((k) => String(k || '').trim().toUpperCase()).find(store.validIssueKey);
   const projectKey = [payload?.projectKey, jira.projectKey, issueKey?.split('-')[0]].map((k) => String(k || '').trim().toUpperCase()).find(store.validProjectKey);
-  return { issueKey, projectKey, accountId: payload?.context?.accountId || context?.principal?.accountId || context?.accountId };
+  return { issueKey, projectKey };
 }
 
 const action = (fn) => async (payload = {}, context = {}) => {
   try {
     const at = where(payload, context);
-    return await fn({ ...at, ...(await todayFor(at.accountId)), payload });
+    return await fn({ ...at, ...(await todayFor(at.projectKey)), payload });
   } catch (e) {
     console.warn(e.message);
     return { error: e.message };
@@ -248,6 +250,11 @@ export const saveRequest = action(async ({ payload, issueKey }) => {
 });
 
 // ---- papers and costs ----
+
+export const checkCommercialInvoiceAction = action(async ({ payload }) => {
+  const result = checkCommercialInvoice(payload.text, parseList(payload.fields, 'fields'));
+  return { ...result, stored: 'Nothing was saved.' };
+});
 
 export const documentPlanAction = action(async ({ issueKey, today }) => {
   const r = await one(issueKey);

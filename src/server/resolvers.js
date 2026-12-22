@@ -8,6 +8,7 @@ import { isDate } from '../engine/core.js';
 import { DRAFT_TYPES } from '../engine/drafts.js';
 import { ruleCheck } from './ecfr.js';
 import * as store from './store.js';
+import { oldTzKey, tzKey } from './keys.js';
 
 const resolver = new Resolver();
 
@@ -31,9 +32,12 @@ async function mine(key, projectKey) {
 }
 
 define('load', async ({ payload, context, projectKey }) => {
-  if (payload.timeZone && context.accountId) await kvs.set(`tz:${context.accountId}`, String(payload.timeZone).slice(0, 60));
+  // Remove what an earlier version kept against this user.
+  if (context.accountId) await kvs.delete(oldTzKey(context.accountId));
   const permissions = await store.permissions(projectKey);
   if (!permissions.browse) return { error: 'You do not have permission to view this project.', forbidden: true };
+  // The time zone is a setting of the space: the last page view wins.
+  if (payload.timeZone) await kvs.set(tzKey(projectKey), String(payload.timeZone).slice(0, 60));
   return { permissions, shipments: await store.listShipments(projectKey) };
 });
 

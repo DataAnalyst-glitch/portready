@@ -49,7 +49,7 @@ To try your own invoice: create a **New shipment** (a container number and ETA a
 | | Actions |
 |---|---|
 | Reads | what needs attention today; one shipment with its documents and demurrage |
-| Analyses | truck order; cost on a chosen date; invoice check; draft request; papers needed and why; cost plan; draft papers |
+| Analyses | truck order; cost on a chosen date; invoice check; draft request; papers needed and why; cost plan; draft papers; commercial invoice contents |
 | Writes | new shipment from an arrival notice; updates; follow-up tasks; saved request; saved draft paper |
 
 Ask it:
@@ -64,7 +64,7 @@ Every write first shows a preview, then asks for one confirmation. The code save
 
 Exposed through a `rovo:mcp` module, read and analyse only:
 
-`get-today`, `get-shipment`, `plan-trucks`, `cost-if-collected`, `check-invoice`, `draft-request`, `preview-change`, `document-plan`, `cost-plan`, `prepare-document`
+`get-today`, `get-shipment`, `plan-trucks`, `cost-if-collected`, `check-invoice`, `draft-request`, `preview-change`, `document-plan`, `cost-plan`, `prepare-document`, `check-commercial-invoice`
 
 ## Architecture
 
@@ -107,7 +107,7 @@ Node 22.12 or later.
 
 ```
 npm install
-npm test          # 103 tests
+npm test          # 107 tests
 forge lint
 ```
 

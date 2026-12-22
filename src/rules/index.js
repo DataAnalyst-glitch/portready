@@ -22,8 +22,6 @@ const QUOTES = {
   mpf: [19, '24.23', '(b)(1)', 'subject to the payment to CBP of an ad valorem fee of 0.3464 percent'],
   hmf: [19, '24.24', '(a)', 'subject to a port use fee of 0.125 percent (.00125) of its value'],
   hmfPaid: [19, '24.24', '(e)(2)', 'The fee must be paid by the importer by adding it to any normal duty, tax or fee payable at the time of formal entry processing.'],
-  invoiceDue: [46, '541.6', '(b)(2)', 'The invoice due date'],
-  requestWindow: [46, '541.8', '(a)', 'at least thirty (30) calendar days from the invoice issuance date'],
 };
 
 export const savedText = (title, section) => (title === 19 ? SNAPSHOT19.sections[section] : SNAPSHOT.sections[section]);
