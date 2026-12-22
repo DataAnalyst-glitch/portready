@@ -8,7 +8,14 @@ A Jira app (Atlassian Forge) for import coordinators at US importers and customs
 
 `<PASTE THE INSTALL LINK HERE>`
 
-No configuration is needed. Open any Jira project and choose **PortReady** in the project sidebar.
+### Open PortReady
+
+Starting at the Jira home page (**For you**):
+
+1. In the left sidebar, under **Spaces**, select a space. (A space is what Jira used to call a project.)
+2. In the row of tabs at the top of that space, select **PortReady**.
+
+Loading samples or creating a shipment needs permission to create and edit work items, a Task (or other standard) work type, and its Labels field. Documents become Subtasks where the space has them, otherwise linked Tasks. If something is missing, PortReady names it and creates nothing.
 
 ## What it solves, and for whom
 
@@ -27,7 +34,7 @@ PortReady checks an invoice against the minimum contents in [46 CFR Part 541](ht
 
 ### With sample data
 
-1. Open **PortReady** and select **Load sample shipments**, then confirm. Everything is labelled SAMPLE and dated from today.
+1. From the Jira home page, select a space under **Spaces**, then the **PortReady** tab. Select **Load sample shipments**, then **Confirm**. Everything is labelled SAMPLE and dated from today.
 2. **Today** tab: 1 document overdue, 1 LFD within 48 hours, 1 invoice to question. With one truck, `SMPU 000005-0` goes first and saves $250.
 3. Open `SMPU 000003-0`. On the **Shipment** tab the invoice reads: *Ask before paying. 2 required items were not found, and 2 charged days fall inside the free time printed on this invoice.* Billed $1,350, recalculated $850, difference $500.
 4. Select **Draft request**, edit if you like, then **Save to Jira**.
@@ -36,7 +43,7 @@ PortReady checks an invoice against the minimum contents in [46 CFR Part 541](ht
 
 ### With your own invoice
 
-1. **New shipment**: container or B/L number and ETA are enough.
+1. Open the **PortReady** tab as above. **New shipment**: container or B/L number and ETA are enough.
 2. Paste your invoice text on the **Shipment** tab and select **Check invoice**.
 3. Any item PortReady missed: choose it, paste its line, and it is ticked as confirmed by you (only if that line is really in the text).
 
@@ -106,7 +113,7 @@ npm install
 npm test
 ```
 
-Node 22 or later. To develop: `forge deploy`, then `forge install`.
+Node 22.12 or later. To develop: `forge deploy`, then `forge install`.
 
 ## Licence
 

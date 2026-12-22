@@ -10,6 +10,8 @@ A container sits at a US port. Free time ends, and each day after costs money. T
 
 PortReady is a Jira app for import coordinators. It shows which documents are missing, which container the truck should collect first, and when the Last Free Day is. Paste a demurrage invoice and it lists each required item with the exact line that proves it, recalculates the amount, and drafts a polite question to the billing party. A Rovo agent, Port Desk, reads messy arrival notices and invoices and prepares the work.
 
+To try it: from the Jira home page, select a space under Spaces, then the PortReady tab, then Load sample shipments.
+
 ## How we built it
 
 One small engine of pure functions makes every date, amount, ranking and rule decision. The Jira screens (Forge UI Kit) and the Rovo agent's ten actions both call it. Shipments are Jira work items, so Jira permissions apply. Six actions are also offered as Rovo MCP tools. One outside host, the official eCFR, is used to check that the rule text has not changed.
