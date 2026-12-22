@@ -58,7 +58,7 @@ Ask it:
 - "I have one truck. Which container first?"
 - "Check the invoice on this shipment."
 
-Every write first shows a preview and asks for your confirmation. The code saves only if the second call matches what was previewed. The agent never does the sums: the same code as the screens does.
+Every write first shows a preview and asks for your confirmation. The code saves only if the second call matches what was previewed. The agent is instructed never to calculate: dates and amounts come from the same code as the screens.
 
 ## MCP tools
 
