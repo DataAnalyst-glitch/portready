@@ -140,53 +140,82 @@ async function bulkCreate(issueUpdates) {
 
 const summaryOf = (r) => [r.sample ? `SAMPLE ${r.sample}` : null, r.container || r.bl, r.vessel].filter(Boolean).join(' · ').slice(0, 250);
 
-/** Creates one work item per shipment and one child (or linked) work item per document. */
-export async function createShipments(projectKey, records, today) {
+/** Creates the shipment work item only. */
+export async function createParent(projectKey, record) {
   if (!validProjectKey(projectKey)) throw new Error('Open PortReady from a Jira project.');
-  const { main, sub } = await issueTypes(projectKey);
-  const parents = await bulkCreate(records.map((r) => ({
+  const { main } = await issueTypes(projectKey);
+  const [parent] = await bulkCreate([{
     fields: {
       project: { key: projectKey },
       issuetype: { id: main.id },
-      summary: summaryOf(r),
-      labels: ['portready-shipment', ...(r.sample ? ['portready-sample'] : [])],
+      summary: summaryOf(record),
+      labels: ['portready-shipment', ...(record.sample ? ['portready-sample'] : [])],
     },
     properties: [
-      { key: PROP, value: stored(r) },
-      ...(r.invoiceText ? [{ key: INVOICE_PROP, value: { text: r.invoiceText, confirmed: {} } }] : []),
+      { key: PROP, value: stored(record) },
+      ...(record.invoiceText ? [{ key: INVOICE_PROP, value: { text: record.invoiceText, confirmed: {} } }] : []),
     ],
-  })));
-  const ids = parents.map((p) => Number(p.id));
+  }]);
   const known = (await kvs.get(indexKey(projectKey))) || [];
-  await kvs.set(indexKey(projectKey), [...known, ...ids].slice(-500));
+  await kvs.set(indexKey(projectKey), [...known, Number(parent.id)].slice(-500));
+  return parent.key;
+}
 
+/** Document work items already made for a shipment, so a repeated call never duplicates them. */
+async function existingDocs(projectKey, key, hasSubtasks) {
+  const found = { ...((await kvs.get(`docs:${key}`)) || {}) };
+  const scope = hasSubtasks ? ` AND parent = ${key}` : '';
+  let nextPageToken;
+  for (let page = 0; page < 10; page += 1) {
+    const data = await send('POST', route`/rest/api/3/search/jql`, {
+      jql: `project = "${projectKey}" AND labels = portready-doc${scope} ORDER BY created ASC`,
+      fields: ['summary'],
+      properties: ['portready-doc'],
+      maxResults: 100,
+      ...(nextPageToken ? { nextPageToken } : {}),
+    });
+    for (const issue of data.issues || []) {
+      const p = issue.properties?.['portready-doc'];
+      if (p?.shipment === key && !found[p.document]) found[p.document] = issue.key;
+    }
+    nextPageToken = data.nextPageToken;
+    if (!nextPageToken) break;
+  }
+  return found;
+}
+
+/** One child (or linked) work item per document. Safe to repeat. */
+export async function createDocuments(projectKey, record, today) {
+  const { main, sub } = await issueTypes(projectKey);
+  const have = await existingDocs(projectKey, record.key, !!sub);
   let linkType = null;
   if (!sub) {
     const types = (await jira(route`/rest/api/3/issueLinkType`)).issueLinkTypes || [];
     linkType = types.find((t) => t.name === 'Relates') || types[0] || null;
   }
-  const children = records.flatMap((r, i) => documentStatus(r, today).map((d) => ({
+  const missing = documentStatus(record, today).filter((d) => !have[d.key]);
+  const created = await bulkCreate(missing.map((d) => ({
     fields: {
       project: { key: projectKey },
       issuetype: { id: (sub || main).id },
-      ...(sub ? { parent: { key: parents[i].key } } : {}),
-      summary: `${d.name} · ${r.sample ? 'SAMPLE ' : ''}${r.container || r.bl}`.slice(0, 250),
+      ...(sub ? { parent: { key: record.key } } : {}),
+      summary: `${d.name} · ${record.sample ? 'SAMPLE ' : ''}${record.container || record.bl}`.slice(0, 250),
       labels: ['portready-doc'],
     },
-    ...(linkType ? { update: { issuelinks: [{ add: { type: { name: linkType.name }, outwardIssue: { key: parents[i].key } } }] } } : {}),
-    properties: [{ key: 'portready-doc', value: { shipment: parents[i].key, document: d.key } }],
+    ...(linkType ? { update: { issuelinks: [{ add: { type: { name: linkType.name }, outwardIssue: { key: record.key } } }] } } : {}),
+    properties: [{ key: 'portready-doc', value: { shipment: record.key, document: d.key } }],
   })));
-  const docs = await bulkCreate(children);
+  const docKeys = { ...have, ...Object.fromEntries(missing.map((d, i) => [d.key, created[i].key])) };
+  await kvs.set(`docs:${record.key}`, docKeys);
+  await Promise.all(DOCUMENTS.filter((d) => record.docsDone?.[d.key]).map((d) => closeIssue(docKeys[d.key])));
+  // Saved last: a complete set of docKeys means this step finished.
+  await saveRecord(record.key, { ...record, docKeys });
+}
 
-  // Remember each document's work item, so it can be closed when marked done.
-  await Promise.all(parents.map(async (p, i) => {
-    const mine = docs.slice(i * DOCUMENTS.length, (i + 1) * DOCUMENTS.length);
-    const docKeys = Object.fromEntries(DOCUMENTS.map((d, n) => [d.key, mine[n]?.key]));
-    await saveRecord(p.key, { ...records[i], docKeys });
-  }));
-  const finished = records.flatMap((r, i) => DOCUMENTS.map((d, n) => (r.docsDone?.[d.key] ? docs[i * DOCUMENTS.length + n].key : null))).filter(Boolean);
-  for (let i = 0; i < finished.length; i += 10) await Promise.all(finished.slice(i, i + 10).map(closeIssue));
-  return parents.map((p) => p.key);
+export async function createShipment(projectKey, record, today) {
+  const key = await createParent(projectKey, record);
+  await createDocuments(projectKey, { ...record, key }, today);
+  return key;
 }
 
 /** Best effort: the record in the property is what counts. */

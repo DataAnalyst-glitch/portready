@@ -1,11 +1,21 @@
 // The ten Port Desk actions. Code decides every date, amount, ranking and rule result.
 import { kvs } from '@forge/kvs';
 import { applyChange, buildRecord, fromNotice, withInvoiceFlag } from '../engine/changes.js';
-import { isDate, money, parseDate } from '../engine/core.js';
+import { isDate, money, parseDate, shortDate } from '../engine/core.js';
+import { dateOrNull } from '../engine/view.js';
 import { MAX_TEXT, checkInvoice, draftRequest } from '../engine/invoice.js';
-import { costAt, documentStatus, lfdOf, summarise, truckPlan } from '../engine/shipment.js';
+import { costAt, documentStatus, summarise, truckPlan } from '../engine/shipment.js';
+import { labelled, todayRows } from '../engine/agentView.js';
 import { confirmFirst } from './confirm.js';
 import * as store from './store.js';
+
+const previewOf = ({ eta, loadingDate, availableDate, freeStart, ...rest }) => ({
+  ...rest,
+  eta: dateOrNull(eta),
+  loadedOn: dateOrNull(loadingDate),
+  dischargedOn: dateOrNull(availableDate),
+  freeTimeStartsOn: dateOrNull(freeStart),
+});
 
 async function todayFor(accountId) {
   const timeZone = (accountId && (await kvs.get(`tz:${accountId}`))) || 'UTC';
@@ -52,55 +62,47 @@ async function one(issueKey) {
   return store.getShipment(issueKey);
 }
 
-const view = (r, today) => ({
-  key: r.key,
-  sample: !!r.sample,
-  container: r.container,
-  billOfLading: r.bl,
-  vessel: r.vessel,
-  eta: r.eta,
-  customs: r.hold || (r.released ? 'Released' : 'Not released'),
-  lastFreeDay: lfdOf(r) || 'Not yet known',
-  gateOut: r.pickedUp || null,
-});
-
 export const getToday = action(async ({ projectKey, today, timeZone }) => {
   const records = (await store.listShipments(projectKey)).map(withInvoiceFlag);
-  if (!records.length) return { today, message: 'There are no shipments yet. Open the PortReady page to load samples or add one.' };
+  if (!records.length) return { todayIs: shortDate(today), message: 'There are no shipments yet. Open the PortReady page to load samples or add one.' };
   const s = summarise(records, today);
   return {
-    today,
+    todayIs: shortDate(today),
     timeZone,
     documentsOverdue: s.documentsOverdue,
     lastFreeDayWithin48Hours: s.lfdSoon,
     invoicesToQuestion: s.invoicesToQuestion,
-    worstFirst: s.rows.slice(0, 25).map((r) => ({ key: r.key, shipment: r.shipment, stage: r.stage, nextStep: r.next.text, date: r.next.date, costToDate: money(r.cost), ...(r.costNote ? { note: r.costNote } : {}) })),
+    shipments: todayRows(records, today).slice(0, 25),
   };
 });
 
 export const getShipment = action(async ({ issueKey, today }) => {
-  const r = await one(issueKey);
+  const r = withInvoiceFlag(await one(issueKey));
   const cost = costAt(r, r.pickedUp || today);
   return {
-    today,
-    ...view(r, today),
-    documents: documentStatus(r, today).map((d) => ({ name: d.name, due: d.due, status: d.status })),
-    costToDate: cost.ok ? money(cost.total) : cost.sentence,
-    costExplained: cost.sentence,
+    todayIs: shortDate(today),
+    ...labelled(r, today),
+    billOfLading: r.bl,
+    vessel: r.vessel,
+    eta: dateOrNull(r.eta),
+    documents: documentStatus(r, today).map((d) => ({ name: d.name, documentDue: dateOrNull(d.due), status: d.status })),
+    demurrageExplained: cost.sentence,
     hasSavedInvoice: !!r.invoiceText,
   };
 });
 
 export const planTrucks = action(async ({ payload, projectKey, today }) => {
-  const plan = truckPlan(await store.listShipments(projectKey), Number(payload.trucks), today);
+  const records = await store.listShipments(projectKey);
+  const plan = truckPlan(records, Number(payload.trucks), today);
   if (!plan.ok) return { error: plan.reason };
-  const row = (c) => ({ key: c.key, container: c.container, lastFreeDay: c.lfd, avoids: money(c.saves), costIfToday: money(c.costToday), reason: c.reason });
+  const dischargedOn = (key) => dateOrNull(records.find((r) => r.key === key)?.availableDate);
+  const row = (c) => ({ key: c.key, container: c.container, lastFreeDay: dateOrNull(c.lfd), dischargedOn: dischargedOn(c.key), avoids: money(c.saves), demurrageIfCollectedToday: money(c.costToday), reason: c.reason });
   return {
-    today,
+    todayIs: shortDate(today),
     collectInThisOrder: plan.collect.map(row),
     notThisTime: plan.later.map(row),
-    cannotMove: plan.held.map((c) => ({ key: c.key, container: c.container, reason: c.reason, costToDate: money(c.costToDate) })),
-    cannotCheck: plan.unknown,
+    cannotCollect: plan.held.map((c) => ({ key: c.key, container: c.container, reason: c.reason, lastFreeDay: dateOrNull(c.lfd), demurrageToDate: money(c.costToDate) })),
+    cannotCheck: plan.unknown.map((c) => ({ key: c.key, container: c.container, reason: c.reason, lastFreeDay: dateOrNull(c.lfd) })),
   };
 });
 
@@ -109,23 +111,23 @@ export const costIfCollected = action(async ({ payload, issueKey, today }) => {
   const date = payload.date ? parseDate(payload.date) : today;
   if (!date || !isDate(date)) return { error: 'Cannot check that date. Write it like 2027-01-05.' };
   const cost = costAt(r, date);
-  return { key: r.key, collectOn: date, lastFreeDay: cost.lfd, cost: cost.ok ? money(cost.total) : 'cannot check', explanation: cost.sentence };
+  return { key: r.key, ifCollectedOn: shortDate(date), lastFreeDay: dateOrNull(cost.lfd), demurrage: cost.ok ? money(cost.total) : 'cannot check', explanation: cost.sentence };
 });
 
 export const checkInvoiceAction = action(async ({ payload, issueKey }) => {
   const r = await one(issueKey);
-  if (!r.invoiceText) return { key: r.key, error: 'No invoice is saved on this shipment. Paste it on the Shipment tab and check it first.' };
+  if (!r.invoiceText) return { key: r.key, error: 'No invoice is saved on this shipment. Paste it on the Container file tab and check it first.' };
   const result = checkInvoice(r.invoiceText, { claims: parseList(payload.fields, 'fields'), confirmed: r.invoiceConfirmed }, r);
   if (!result.ok) return { key: r.key, result: result.headline, rejectedClaims: result.rejected };
   return {
     key: r.key,
     verdict: result.headline,
     amounts: result.amounts,
-    askBy: result.askBy,
+    askBy: dateOrNull(result.askBy),
     items: result.items.map((i) => ({ item: i.item, rule: i.rule, name: i.name, status: i.status, quote: i.quote })),
     rejectedClaims: result.rejected,
-    chargedDaysInsideFreeTime: result.insideFree,
-    daysToQuestion: result.questionDays,
+    chargedDaysInsideFreeTime: result.insideFree.map(shortDate),
+    daysToQuestion: result.questionDays.map((q) => ({ chargedDay: shortDate(q.date), reason: q.reason, rule: q.rule })),
     differencesFromShipment: result.differences,
     issued: result.issuance?.text || 'cannot check',
     notes: result.notes,
@@ -155,8 +157,8 @@ export const createShipment = action(async ({ payload, projectKey, today }) => {
     payload: { ...inputsOf(payload), projectKey },
     state: existing.map((r) => [r.key, r.container, r.bl]),
     token: payload.confirmToken,
-    preview: { project: projectKey, shipment: record, documentTasks: 8, quoted: accepted, rejected },
-    write: async () => ({ key: (await store.createShipments(projectKey, [record], today))[0], rejected }),
+    preview: { project: projectKey, shipment: previewOf(record), documentTasks: 8, quoted: accepted, rejected },
+    write: async () => ({ key: await store.createShipment(projectKey, record, today), rejected }),
   });
 });
 

@@ -127,17 +127,20 @@ export function truckPlan(containers, trucks, today) {
   return { ok: true, collect: ready.slice(0, trucks), later: ready.slice(trucks), held, unknown };
 }
 
+/** The current stage is the last one actually reached; later stages are not started. */
 export function stages(r, today) {
-  const loaded = isDate(r.loadingDate) && r.loadingDate <= today;
+  const gateOut = !!r.pickedUp;
+  const discharged = gateOut || atTerminal(r, today);
+  const loaded = discharged || (isDate(r.loadingDate) && r.loadingDate <= today);
   const flags = [
     ['Loaded', loaded],
-    ['Sailed', loaded && r.loadingDate < today],
-    ['Discharged', !!r.pickedUp || atTerminal(r, today)],
-    ['Customs released', !!r.released],
-    ['Gate-out', !!r.pickedUp],
-    ['Empty returned', !!r.emptyReturned],
+    ['Sailed', discharged || (loaded && r.loadingDate < today)],
+    ['Discharged', discharged],
+    ['Customs released', gateOut || (discharged && !!r.released)],
+    ['Gate-out', gateOut],
+    ['Empty returned', gateOut && !!r.emptyReturned],
   ];
-  const current = flags.findIndex(([, done]) => !done);
+  const current = flags.map(([, done]) => done).lastIndexOf(true);
   return flags.map(([label, done], i) => ({ label, done, current: i === current }));
 }
 

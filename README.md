@@ -35,8 +35,8 @@ PortReady checks an invoice against the minimum contents in [46 CFR Part 541](ht
 ### With sample data
 
 1. From the Jira home page, select a space under **Spaces**, then the **PortReady** tab. Select **Load sample shipments**, then **Confirm**. Everything is labelled SAMPLE and dated from today.
-2. **Today** tab: 1 document overdue, 1 LFD within 48 hours, 1 invoice to question. With one truck, `SMPU 000005-0` goes first and saves $250.
-3. Open `SMPU 000003-0`. On the **Shipment** tab the invoice reads: *Ask before paying. 2 required items were not found, and 2 charged days fall inside the free time printed on this invoice.* Billed $1,350, recalculated $850, difference $500.
+2. **Port desk** tab: with one truck, `SMPU 000005-0` is marked **Send truck** (collecting today avoids $250). `SMPU 000006-0` is on hold, and `SMPU 000003-0` is under invoices to check.
+3. Open `SMPU 000003-0`. On the **Container file** tab the invoice reads: *Ask before paying. 2 required items were not found, and 2 charged days fall inside the free time printed on this invoice.* Billed $1,350, recalculated $850, difference $500.
 4. Select **Draft request**, edit if you like, then **Save to Jira**.
 5. Move the **Collect on** slider and watch the cost.
 6. With Rovo on your site, open **Port Desk** and ask "I have one truck. Which container first?"
@@ -44,7 +44,7 @@ PortReady checks an invoice against the minimum contents in [46 CFR Part 541](ht
 ### With your own invoice
 
 1. Open the **PortReady** tab as above. **New shipment**: container or B/L number and ETA are enough.
-2. Paste your invoice text on the **Shipment** tab and select **Check invoice**.
+2. Paste your invoice text on the **Container file** tab and select **Check invoice**.
 3. Any item PortReady missed: choose it, paste its line, and it is ticked as confirmed by you (only if that line is really in the text).
 
 The built-in parser reads labelled lines (`Invoice date: 5 Jan 2027`). For free-form text, ask Port Desk to read it. Two more layouts are in [`samples/`](samples/).
@@ -70,7 +70,7 @@ The six Read and Analyse actions are also exposed as Rovo MCP tools.
 
 | Atlassian product | Used for | Why |
 |---|---|---|
-| Jira project page (UI Kit) | Today and Shipment tabs | The work already lives in Jira |
+| Jira project page (UI Kit) | Port desk and Container file tabs | The work already lives in Jira |
 | Jira work items | One per shipment, one child or linked item per document | Assignable, searchable, permissioned |
 | Jira issue properties | Shipment record and invoice text | Stays with the work item |
 | Forge KVS | New-item index, user time zone, one-day eCFR cache | Small app data |

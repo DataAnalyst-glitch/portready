@@ -3,7 +3,7 @@ import Resolver from '@forge/resolver';
 import { kvs } from '@forge/kvs';
 import { applyChange, buildRecord } from '../engine/changes.js';
 import { MAX_TEXT } from '../engine/invoice.js';
-import { sampleShipments } from '../engine/samples.js';
+import { loadSampleStep } from './sampleLoad.js';
 import { isDate } from '../engine/core.js';
 import { ruleCheck } from './ecfr.js';
 import * as store from './store.js';
@@ -38,18 +38,12 @@ define('load', async ({ payload, context, projectKey }) => {
 
 define('rules', async () => ({ status: await ruleCheck() }));
 
-define('loadSamples', async ({ projectKey, today }) => {
-  const existing = new Set((await store.listShipments(projectKey)).map((r) => r.sample).filter(Boolean));
-  const missing = sampleShipments(today).filter((r) => !existing.has(r.sample));
-  if (!missing.length) return { message: 'The sample shipments are already loaded.' };
-  await store.createShipments(projectKey, missing, today);
-  return { message: `Loaded ${missing.length} sample shipments.` };
-});
+define('loadSample', async ({ payload, projectKey, today }) => loadSampleStep(store, projectKey, payload, today));
 
 define('createShipment', async ({ payload, projectKey, today }) => {
   const { record, errors } = buildRecord(payload.input || {});
   if (errors) return { error: errors.join(' ') };
-  const [key] = await store.createShipments(projectKey, [record], today);
+  const key = await store.createShipment(projectKey, record, today);
   return { key, message: `Shipment ${key} created with its document tasks.` };
 });
 

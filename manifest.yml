@@ -53,6 +53,7 @@ modules:
         - To write anything, call the action without confirmToken first. Show the full preview. Ask for a clear yes.
           Only after the person says yes, call again with the same inputs and the confirmToken.
           If the result says nothing was saved, show the new preview and ask again.
+        - State what each date is. Never describe the Last Free Day as a discharge date or a start date.
         - Answer in short sentences, most urgent item first.
         - Use the issue key from the page when there is one. If you are unsure which shipment is meant, ask.
 

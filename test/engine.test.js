@@ -8,6 +8,11 @@ import { SAMPLE_TIERS, sampleInvoice, sampleShipments } from '../src/engine/samp
 import { applyChange, buildRecord, fromNotice, withInvoiceFlag } from '../src/engine/changes.js';
 import { extractSections, matches, ruleStatus } from '../src/engine/rules.js';
 import { confirmFirst, tokenFor } from '../src/server/confirm.js';
+import { DOCUMENTS, stages } from '../src/engine/shipment.js';
+import { runSampleLoad, samplesUnfinished } from '../src/engine/loader.js';
+import { loadSampleStep } from '../src/server/sampleLoad.js';
+import { deskView, statusSentence } from '../src/engine/view.js';
+import { todayRows } from '../src/engine/agentView.js';
 
 const D = '2026-12-22';
 const d = (n) => addDays(D, n);
@@ -295,4 +300,95 @@ test('the saved rule text matches the eCFR download, and a change is detected', 
   assert.equal(matches(xml.replace('thirty (30) calendar days', 'fifteen (15) calendar days')), false);
   assert.equal(extractSections('<nothing/>'), null);
   assert.match(ruleStatus.unreachable().message, /saved on/);
+});
+
+// ---- sample loading (B1) ----
+function fakeStore() {
+  const items = [];
+  const log = { parents: 0, documents: 0 };
+  return {
+    items,
+    log,
+    listShipments: async () => items.map((r) => ({ ...r })),
+    createParent: async (project, record) => { log.parents += 1; const key = `POR-${items.length + 1}`; items.push({ ...record, key }); return key; },
+    createDocuments: async (project, record) => { log.documents += 1; items.find((r) => r.key === record.key).docKeys = Object.fromEntries(DOCUMENTS.map((x) => [x.key, `${record.key}-${x.key}`])); },
+  };
+}
+const loadWith = (store, fail = () => false) => runSampleLoad(async (payload) => (fail(payload) ? { error: 'Jira did not answer in time.' } : loadSampleStep(store, 'POR', payload, D)));
+
+test('pressing load twice creates no duplicates', async () => {
+  const store = fakeStore();
+  assert.equal((await loadWith(store)).ok, true);
+  assert.equal((await loadWith(store)).ok, true);
+  assert.deepEqual(store.log, { parents: 6, documents: 6 });
+});
+test('a failed call reports what is ready, and Continue finishes without duplicates', async () => {
+  const store = fakeStore();
+  const first = await loadWith(store, (p) => p.sample === 'S3' && p.step === 'documents');
+  assert.deepEqual([first.ok, first.ready, first.failed], [false, ['S1', 'S2'], 'S3']);
+  assert.equal(samplesUnfinished(await store.listShipments()), true);
+  assert.equal((await loadWith(store)).ok, true);
+  assert.deepEqual(store.log, { parents: 6, documents: 6 });
+  assert.equal(samplesUnfinished(await store.listShipments()), false);
+});
+test('progress counts the shipments', async () => {
+  const seen = [];
+  await runSampleLoad(async () => ({}), (text) => seen.push(text));
+  assert.equal(seen[1], 'Loading shipment 2 of 6');
+});
+
+// ---- stages (B3) ----
+test('the current stage is the one reached, for every sample', () => {
+  const current = samples().map((r) => stages(r, D).find((s) => s.current).label);
+  assert.deepEqual(current, ['Sailed', 'Sailed', 'Gate-out', 'Customs released', 'Customs released', 'Discharged']);
+  for (const r of samples()) {
+    const list = stages(r, D);
+    const at = list.findIndex((s) => s.current);
+    assert.ok(list.slice(at + 1).every((s) => !s.done), r.sample);
+  }
+});
+
+// ---- sections ----
+const where = (view) => Object.fromEntries(['pickUp', 'hold', 'water', 'invoices', 'closed'].map((k) => [k, view[k].map((x) => x.r.sample)]));
+test('each sample shipment lands in exactly one section', () => {
+  const view = deskView(samples().map(withInvoiceFlag), D, 1);
+  assert.deepEqual(where(view), { pickUp: ['S5', 'S4'], hold: ['S6'], water: ['S2', 'S1'], invoices: ['S3'], closed: [] });
+  assert.deepEqual(view.pickUp.map((x) => x.send), [true, false]);
+  assert.equal(view.running, '$1,450');
+});
+test('no shipment disappears, whatever its state', () => {
+  const extra = [
+    { key: 'X1', sample: 'X1' },
+    { key: 'X2', sample: 'X2', pickedUp: d(-1), emptyReturned: D },
+    { key: 'X3', sample: 'X3', availableDate: d(-1), freeStart: d(-1), released: false },
+    { key: 'X4', sample: 'X4', eta: d(-2) },
+  ];
+  const view = deskView([...samples(), ...extra], D, -1);
+  assert.equal(Object.values(where(view)).flat().length, 10);
+});
+test('status sentences use stored values', () => {
+  const [, two, , , five, six] = samples();
+  assert.equal(statusSentence(five, D), 'In demurrage. 4 days past the Last Free Day. Waiting until tomorrow adds $250.');
+  assert.equal(statusSentence(six, D), 'On customs hold. It cannot be collected. $850 so far.');
+  assert.equal(statusSentence(two, D), 'On the water. Customs entry was due 21 Dec 2026.');
+});
+
+// ---- agent output (B2) ----
+test('agent rows name every date and have no bare date field', () => {
+  const rows = todayRows(samples().map(withInvoiceFlag), D);
+  assert.equal(rows.length, 6);
+  for (const row of rows) {
+    assert.ok(!('date' in row) && !('due' in row));
+    for (const k of ['lastFreeDay', 'dischargedOn', 'collectedOn', 'documentDue', 'askBy']) {
+      assert.ok(row[k] === null || /^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(row[k]), `${k} ${row[k]}`);
+    }
+  }
+  const six = rows.find((r) => r.container === 'SMPU 000006-0');
+  assert.equal(six.lastFreeDay, '17 Dec 2026');
+  assert.equal(six.dischargedOn, '13 Dec 2026');
+});
+test('no action returns an unlabelled date field', () => {
+  const all = file('../src/server/actions.js');
+  const source = all.slice(all.indexOf('export const getToday'));
+  assert.doesNotMatch(source, /\b(date|due|collectOn|today):/);
 });

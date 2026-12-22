@@ -9,7 +9,9 @@ import { addDays, diffDays, money, plural, shortDate } from '../engine/core.js';
 import { MAX_TEXT, checkInvoice, draftRequest } from '../engine/invoice.js';
 import { withInvoiceFlag } from '../engine/changes.js';
 import { ruleStatus } from '../engine/rules.js';
-import { costAt, documentStatus, lfdOf, stages, summarise, truckPlan } from '../engine/shipment.js';
+import { costAt, documentStatus, lfdOf, stages } from '../engine/shipment.js';
+import { runSampleLoad, samplesUnfinished } from '../engine/loader.js';
+import { breakdown, deskView, label, statusSentence, vesselLine } from '../engine/view.js';
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const localToday = () => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -35,66 +37,102 @@ async function askPortDesk(prompt, setNotice) {
   }
 }
 
-const Today = ({ data, today, open, ask, loadSamples, newShipment, canCreate }) => {
+const Section = ({ title, count, empty, head, rows }) => (
+  <Stack space="space.075">
+    <Heading size="small">{title}</Heading>
+    {count ? table(head, rows) : <Text>{empty}</Text>}
+  </Stack>
+);
+
+const number = (r, open) => <Button appearance="link" spacing="compact" onClick={() => open(r.key)}>{label(r)}</Button>;
+const day = (iso) => <Text>{iso ? shortDate(iso) : 'Not known'}</Text>;
+
+const PortDesk = ({ data, today, open, ask, loadSamples, newShipment, canCreate }) => {
   const [trucks, setTrucks] = useState('1');
   const records = data.shipments;
   if (!records.length) {
     return (
       <Stack space="space.200">
         <EmptyState
-          header="No shipments yet"
-          description="Load six sample shipments to see the whole working day, dated from today."
+          header="No containers yet"
+          description="Load six sample shipments to see a whole working day, dated from today."
           primaryAction={<Button appearance="primary" isDisabled={!canCreate} onClick={loadSamples}>Load sample shipments</Button>}
         />
         <Inline><Button appearance="subtle" isDisabled={!canCreate} onClick={newShipment}>New shipment</Button></Inline>
       </Stack>
     );
   }
-  const flagged = records.map(withInvoiceFlag);
-  const s = summarise(flagged, today);
-  const plan = truckPlan(records, Number(trucks), today);
+  const view = deskView(records.map(withInvoiceFlag), today, trucks.trim() === '' ? -1 : Number(trucks));
+  const check = (r) => (r.invoiceFlag ? ' Invoice to check.' : '');
   return (
-    <Stack space="space.300">
-      <Inline space="space.200" shouldWrap>
-        {[[s.documentsOverdue, s.documentsOverdue === 1 ? 'Document overdue' : 'Documents overdue'], [s.lfdSoon, 'LFD within 48 hours'], [s.invoicesToQuestion, s.invoicesToQuestion === 1 ? 'Invoice to question' : 'Invoices to question']].map(([n, label]) => (
-          <Box key={label} xcss={tile}><Heading size="large">{String(n)}</Heading><Text>{label}</Text></Box>
-        ))}
+    <Stack space="space.250">
+      <Inline spread="space-between" alignBlock="center" shouldWrap>
+        <Heading size="small">{`${shortDate(today)}  |  ${plural(view.count, 'container')}  |  Demurrage running: ${view.running}`}</Heading>
+        <Inline space="space.100">
+          <Button onClick={() => ask('What needs attention today?')}>Ask Port Desk</Button>
+          <Button isDisabled={!canCreate} onClick={newShipment}>New shipment</Button>
+        </Inline>
       </Inline>
 
-      <Stack space="space.100">
-        <Heading size="medium">Collect first</Heading>
+      <Stack space="space.075">
+        <Heading size="small">PICK UP TODAY</Heading>
         <Inline space="space.100" alignBlock="center">
           <Label labelFor="trucks">Trucks today</Label>
           <Textfield id="trucks" type="number" width="xsmall" value={trucks} onChange={(e) => setTrucks(e.target.value)} />
         </Inline>
-        {!plan.ok && <Text>{plan.reason}</Text>}
-        {plan.ok && !plan.collect.length && <Text>No released container to collect for this number of trucks.</Text>}
-        {plan.ok && plan.collect.map((c, i) => (
-          <Inline key={c.key} space="space.100" alignBlock="center" shouldWrap>
-            <Button appearance="link" onClick={() => open(c.key)}>{`${i + 1}. ${c.container}`}</Button>
-            <Text>{c.saves ? `saves ${money(c.saves)} by going today (LFD ${shortDate(c.lfd)})` : `no extra charge yet (LFD ${shortDate(c.lfd)})`}</Text>
-            <Word>Released</Word>
-          </Inline>
-        ))}
-        {plan.ok && plan.held.length > 0 && <Text>{`Cannot move: ${plan.held.map((c) => `${c.container}, ${c.reason.toLowerCase()}`).join('; ')}`}</Text>}
-        {plan.ok && plan.unknown.map((c) => <Text key={c.key}>{`${c.container}: ${c.reason}`}</Text>)}
+        {view.trucksError && <Text>{view.trucksError}</Text>}
+        {view.pickUp.length ? table(['#', 'Container', 'Vessel / voyage', 'Last Free Day (LFD)', 'Demurrage today', 'If collected tomorrow'], view.pickUp.map((x, i) => [
+          <Inline space="space.075"><Text>{String(i + 1)}</Text><Lozenge appearance={x.send ? 'inprogress' : 'default'}>{x.send ? 'Send truck' : 'Next truck'}</Lozenge></Inline>,
+          number(x.r, open),
+          <Text>{`${vesselLine(x.r)}${check(x.r)}`}</Text>,
+          <Inline space="space.075">{day(x.lfd)}<Lozenge appearance={x.status.tone}>{x.status.text}</Lozenge></Inline>,
+          <Text>{x.today}</Text>,
+          <Text>{x.tomorrow}</Text>,
+        ])) : <Text>No released containers waiting at the terminal.</Text>}
       </Stack>
 
-      <Stack space="space.100">
-        <Heading size="medium">All shipments (worst first)</Heading>
-        {table(['Shipment', 'Stage', 'Next step', 'Date', 'Cost to date'], s.rows.map((r) => [
-          <Button appearance="link" onClick={() => open(r.key)}>{r.shipment}</Button>,
-          <Text>{r.stage}</Text>,
-          <Text>{r.next.text}</Text>,
-          <Text>{r.next.date ? shortDate(r.next.date) : '-'}</Text>,
-          <Text>{r.costNote ? `${money(r.cost)} · ${r.costNote}` : money(r.cost)}</Text>,
-        ]))}
-      </Stack>
+      <Section
+        title="ON HOLD, CANNOT PICK UP"
+        count={view.hold.length}
+        empty="No containers on hold."
+        head={['Container', 'Hold', 'Last Free Day', 'Demurrage today', 'Do next']}
+        rows={view.hold.map((x) => [
+          number(x.r, open),
+          <Lozenge appearance="moved">{x.hold}</Lozenge>,
+          <Inline space="space.075">{day(x.lfd)}<Lozenge appearance={x.status.tone}>{x.status.text}</Lozenge></Inline>,
+          <Text>{x.today}</Text>,
+          <Text>{`${x.next}.${check(x.r)}`}</Text>,
+        ])}
+      />
 
-      <Inline space="space.100">
-        <Button onClick={() => ask('What needs attention today?')}>Ask Port Desk</Button>
-        <Button appearance="primary" isDisabled={!canCreate} onClick={newShipment}>New shipment</Button>
-      </Inline>
+      <Section
+        title="ON THE WATER, PAPERS DUE"
+        count={view.water.length}
+        empty="No containers on the water."
+        head={['Container', 'Vessel / voyage', 'ETA', 'Next paper', 'Due']}
+        rows={view.water.map(({ r, paper }) => [
+          number(r, open),
+          <Text>{vesselLine(r)}</Text>,
+          day(r.eta),
+          <Text>{`${paper ? paper.name : 'All papers ready'}${r.hold ? ' (customs hold recorded)' : ''}${check(r)}`}</Text>,
+          paper ? <Inline space="space.075">{day(paper.due)}{(paper.status === 'Overdue' || paper.status === 'Due soon') && <Word>{paper.status}</Word>}</Inline> : <Text>-</Text>,
+        ])}
+      />
+
+      <Section
+        title="INVOICES TO CHECK BEFORE PAYING"
+        count={view.invoices.length}
+        empty="No invoices to check on collected containers."
+        head={['Container', 'Billed', 'Recalculated', 'Difference', 'Ask by']}
+        rows={view.invoices.map((x) => [number(x.r, open), <Text>{x.billed}</Text>, <Text>{x.recalculated}</Text>, <Text>{x.difference}</Text>, day(x.askBy)])}
+      />
+
+      {view.closed.length > 0 && (
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Text>Closed:</Text>
+          {view.closed.map(({ r, note }) => <Inline key={r.key} space="space.050" alignBlock="center">{number(r, open)}<Text>{`(${note})`}</Text></Inline>)}
+        </Inline>
+      )}
     </Stack>
   );
 };
@@ -105,23 +143,25 @@ const FreeTime = ({ record, today }) => {
   const initial = start ? Math.max(0, diffDays(start, record.pickedUp || today)) : 0;
   const [offset, setOffset] = useState(initial);
   if (!start || !lfd) {
-    return <Text>{record.dayType === 'working' ? 'Cannot check: the tariff counts working days.' : 'Free time has not started. Record the availability date under Update shipment.'}</Text>;
+    return <Text>{record.dayType === 'working' ? 'Cannot check: the tariff counts working days.' : 'Free time has not started. Record the date discharged under Update shipment.'}</Text>;
   }
+  const end = record.pickedUp || today;
   const max = Math.max(initial, diffDays(start, today), 0) + 20;
   const date = addDays(start, offset);
   const cost = costAt(record, date);
-  const now = costAt(record, record.pickedUp || today);
+  const now = costAt(record, end);
+  const used = Math.max(0, diffDays(start, end) + 1);
   return (
-    <Stack space="space.150">
+    <Stack space="space.100">
       <Inline space="space.200" shouldWrap>
-        {[[record.pickedUp ? 'Collected' : String(Math.max(0, diffDays(today, lfd) + 1)), record.pickedUp ? shortDate(record.pickedUp) : 'Free days left'], [shortDate(lfd), 'Last Free Day'], [now.ok ? money(now.total) : 'cannot check', 'Cost to date']].map(([n, label]) => (
-          <Box key={label} xcss={tile}><Heading size="medium">{n}</Heading><Text>{label}</Text></Box>
+        {[[shortDate(lfd), 'Last Free Day (LFD)'], [`${used} (${record.freeDays} free)`, 'Days used'], [now.ok ? money(now.total) : 'cannot check', 'Demurrage to date']].map(([n, text]) => (
+          <Box key={text} xcss={tile}><Heading size="small">{n}</Heading><Text>{text}</Text></Box>
         ))}
       </Inline>
-      <Label labelFor="collect">{`Collect on: ${shortDate(date)}`}</Label>
+      <Label labelFor="collect">{`If we collect on: ${shortDate(date)}`}</Label>
       <Range id="collect" min={0} max={max} step={1} value={offset} onChange={setOffset} />
       <Heading size="large">{cost.ok ? money(cost.total) : 'cannot check'}</Heading>
-      <Text>{cost.sentence}</Text>
+      <Text>{breakdown(cost)}</Text>
     </Stack>
   );
 };
@@ -133,6 +173,7 @@ const InvoiceCheck = ({ record, write, ask, setNotice, canEdit, canComment }) =>
   const [draft, setDraft] = useState(null);
   const [pick, setPick] = useState(null);
   const [line, setLine] = useState('');
+  const [showFound, setShowFound] = useState(false);
   const result = useMemo(() => (checked ? checkInvoice(text, { confirmed }, record) : null), [checked, text, confirmed, record]);
   const unsaved = text !== record.invoiceText || JSON.stringify(confirmed) !== JSON.stringify(record.invoiceConfirmed);
   const tooLong = text.length > MAX_TEXT;
@@ -156,36 +197,32 @@ const InvoiceCheck = ({ record, write, ask, setNotice, canEdit, canComment }) =>
     setPick(null);
   };
   const open = result?.ok ? result.items.filter((i) => i.status === 'Not found' || i.status === 'Needs your eyes') : [];
+  const rest = result?.ok ? result.items.filter((i) => !open.includes(i)) : [];
+  const foundCount = rest.filter((i) => i.status === 'Found').length;
+  const itemTable = (items) => table(['Status', 'Item', 'Rule', 'Quote from the invoice'], items.map((i) => [
+    <Word>{i.status}</Word>,
+    <Text>{i.name}</Text>,
+    <Text>{i.rule}</Text>,
+    <Text>{i.quote ? `"${i.quote}"${i.by === 'you' ? ' (confirmed by you)' : ''}` : i.note || '-'}</Text>,
+  ]));
 
   return (
     <Stack space="space.200">
-      <Heading size="medium">Invoice check</Heading>
-      <Label labelFor="invoice">Paste the demurrage or detention invoice</Label>
-      <TextArea id="invoice" minimumRows={8} value={text} onChange={(e) => { setText(e.target.value); setConfirmed({}); setChecked(false); }} />
-      {tooLong && <Text>{`This text is longer than ${MAX_TEXT} characters. Paste only the invoice.`}</Text>}
-      <Inline space="space.100" shouldWrap>
-        <Button appearance="primary" isDisabled={!text.trim() || tooLong} onClick={() => setChecked(true)}>Check invoice</Button>
-        <Button isDisabled={!text.trim() || tooLong} onClick={() => (unsaved ? save(() => ask(prompt)) : ask(prompt))}>Ask Port Desk to read it</Button>
-        <Button isDisabled={!canEdit || !text.trim() || tooLong || !unsaved} onClick={() => save()}>Save invoice to Jira</Button>
-      </Inline>
-
+      <Heading size="small">INVOICE CHECK</Heading>
       {result && !result.ok && <SectionMessage appearance="warning"><Text>{result.headline}</Text></SectionMessage>}
       {result?.ok && (
         <Stack space="space.150">
           <SectionMessage appearance={result.needsQuestion ? 'warning' : 'information'}><Text>{result.headline}</Text></SectionMessage>
-          <Heading size="small">{result.amounts}</Heading>
-          <Text>{result.askBy ? `Ask by ${shortDate(result.askBy)} (at least 30 days from the invoice date, 541.8(a))` : 'Ask-by date: cannot check, no invoice date found.'}</Text>
+          {table(['Billed', 'Recalculated', 'Difference', 'Ask by'], [[<Text>{money(result.billed)}</Text>, <Text>{money(result.recalculated)}</Text>, <Text>{money(result.difference)}</Text>, <Text>{result.askBy ? shortDate(result.askBy) : 'cannot check'}</Text>]])}
+          <Text>{result.askBy ? 'Ask by: at least 30 days from the invoice date, 541.8(a).' : 'No invoice date found, so the ask-by date cannot be checked.'}</Text>
           {result.issuance && <Text>{result.issuance.text}</Text>}
           {result.insideFree.length > 0 && <Text>{`Charged inside the printed free time: ${result.insideFree.map(shortDate).join(', ')}`}</Text>}
           {result.questionDays.map((d) => <Text key={d.date}>{`Day to question: ${shortDate(d.date)}, ${d.reason.toLowerCase()} (545.5). It stays in the billed total.`}</Text>)}
           {result.differences.map((d) => <Text key={d}>{d}</Text>)}
           {result.notes.map((n) => <Text key={n}>{n}</Text>)}
-          {table(['Status', 'Item', 'Rule', 'Quote from the invoice'], result.items.map((i) => [
-            <Word>{i.status}</Word>,
-            <Text>{i.name}</Text>,
-            <Text>{i.rule}</Text>,
-            <Text>{i.quote ? `"${i.quote}"${i.by === 'you' ? ' (confirmed by you)' : ''}` : i.note || '-'}</Text>,
-          ]))}
+          {open.length > 0 ? itemTable(open) : <Text>No required items are missing.</Text>}
+          <Inline><Button appearance="subtle" onClick={() => setShowFound(!showFound)}>{showFound ? 'Hide the found items' : `Show the ${plural(foundCount, 'item')} found`}</Button></Inline>
+          {showFound && itemTable(rest)}
           {open.length > 0 && (
             <Stack space="space.100">
               <Text>Is an item there after all? Choose it and copy its line from the invoice.</Text>
@@ -199,6 +236,14 @@ const InvoiceCheck = ({ record, write, ask, setNotice, canEdit, canComment }) =>
           <Inline><Button appearance="primary" onClick={() => setDraft(draftRequest(result, record))}>Draft request</Button></Inline>
         </Stack>
       )}
+      <Label labelFor="invoice">Paste the demurrage or detention invoice</Label>
+      <TextArea id="invoice" minimumRows={6} value={text} onChange={(e) => { setText(e.target.value); setConfirmed({}); setChecked(false); }} />
+      {tooLong && <Text>{`This text is longer than ${MAX_TEXT} characters. Paste only the invoice.`}</Text>}
+      <Inline space="space.100" shouldWrap>
+        <Button appearance={result ? 'default' : 'primary'} isDisabled={!text.trim() || tooLong} onClick={() => setChecked(true)}>Check invoice</Button>
+        <Button isDisabled={!text.trim() || tooLong} onClick={() => (unsaved ? save(() => ask(prompt)) : ask(prompt))}>Ask Port Desk to read it</Button>
+        <Button isDisabled={!canEdit || !text.trim() || tooLong || !unsaved} onClick={() => save()}>Save invoice to Jira</Button>
+      </Inline>
 
       <ModalTransition>
         {draft !== null && (
@@ -224,7 +269,7 @@ const InvoiceCheck = ({ record, write, ask, setNotice, canEdit, canComment }) =>
 
 const CHANGE_OPTIONS = [
   { label: 'New ETA', value: 'eta' },
-  { label: 'Container available (free time starts)', value: 'available' },
+  { label: 'Discharged (free time starts)', value: 'available' },
   { label: 'Customs release received', value: 'customs-released' },
   { label: 'Customs hold', value: 'customs-hold' },
   { label: 'Gate-out (picked up)', value: 'picked-up' },
@@ -256,7 +301,7 @@ const UpdateForm = ({ record, today, close, write }) => {
 
 const NEW_FIELDS = [
   ['container', 'Container number'], ['bl', 'B/L number'], ['vessel', 'Vessel'], ['voyage', 'Voyage'], ['port', 'Port of discharge'],
-  ['loadingDate', 'Loading date', 'date'], ['eta', 'ETA', 'date'], ['availableDate', 'Container available (if arrived)', 'date'],
+  ['loadingDate', 'Loading date', 'date'], ['eta', 'ETA', 'date'], ['availableDate', 'Discharged on (if arrived)', 'date'],
   ['freeDays', 'Free days (calendar)'], ['rate1', 'Daily rate in USD'], ['tierDays', 'That rate applies for how many days (optional)'], ['rate2', 'Daily rate after that (optional)'],
 ];
 
@@ -285,40 +330,49 @@ const NewForm = ({ close, write }) => {
   );
 };
 
-const Shipment = ({ record, records, today, open, write, ask, setNotice, permissions, updating, setUpdating }) => {
-  if (!record) return <EmptyState header="No shipment to show" description="Load the sample shipments or create one on the Today tab." />;
+const ContainerFile = ({ record, records, today, open, write, ask, setNotice, permissions, updating, setUpdating }) => {
+  if (!record) return <EmptyState header="No container to show" description="Load the sample shipments or create one on the Port desk tab." />;
+  const flagged = withInvoiceFlag(record);
   const stageList = stages(record, today);
-  const options = records.map((r) => ({ label: `${r.sample ? `SAMPLE ${r.sample} ` : ''}${r.container || r.bl} (${r.key})`, value: r.key }));
+  const reached = stageList.findIndex((s) => s.current);
+  const options = records.map((r) => ({ label: `${label(r)} (${r.key})`, value: r.key }));
+  const docs = documentStatus(record, today);
+  const ready = docs.filter((d) => d.status === 'Done').length;
+  const ordered = [...docs].sort((a, b) => Number(a.status === 'Done') - Number(b.status === 'Done') || String(a.due || '9999').localeCompare(String(b.due || '9999')));
   return (
-    <Stack space="space.300">
+    <Stack space="space.250">
       <Stack space="space.100">
-        <Label labelFor="shipment">Shipment</Label>
+        <Label labelFor="shipment">Container</Label>
         <Select inputId="shipment" value={options.find((o) => o.value === record.key)} options={options} onChange={(o) => open(o.value)} />
-        <Heading size="medium">{`${record.sample ? 'SAMPLE · ' : ''}${record.vessel || 'Vessel not set'}${record.voyage ? `, voyage ${record.voyage}` : ''}`}</Heading>
-        <Text>{`B/L ${record.bl || '-'}  |  Container ${record.container || '-'}  |  ETA ${shortDate(record.eta)}${record.hold ? `  |  ${record.hold}` : ''}`}</Text>
-        <Inline space="space.100">
+        <Heading size="large">{label(record)}</Heading>
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Text>{`${vesselLine(record)}  |  B/L ${record.bl || 'not recorded'}  |  ETA ${shortDate(record.eta)}  |`}</Text>
           <Link href={`/browse/${record.key}`} openNewTab>{`Open ${record.key} in Jira`}</Link>
           <Button isDisabled={!permissions.edit} onClick={() => setUpdating(true)}>Update shipment</Button>
         </Inline>
+        <SectionMessage appearance={record.pickedUp ? 'information' : 'warning'}><Text>{statusSentence(flagged, today)}</Text></SectionMessage>
       </Stack>
-      <ProgressTracker items={stageList.map((s) => ({ id: s.label, label: s.label, percentageComplete: s.done ? 100 : 0, status: s.done ? 'visited' : s.current ? 'current' : 'unvisited' }))} />
+      <Stack space="space.075">
+        <ProgressTracker items={stageList.map((s, i) => ({ id: s.label, label: s.label, percentageComplete: i < reached ? 100 : 0, status: s.current ? 'current' : i < reached ? 'visited' : 'unvisited' }))} />
+        {reached >= 0 && <Text>{`Stage reached: ${stageList[reached].label}.${record.hold && !record.pickedUp ? ` ${record.hold}: not released.` : ''}`}</Text>}
+      </Stack>
 
       <Stack space="space.100">
-        <Heading size="medium">Documents</Heading>
-        {table(['Document', 'Due date', 'Status', ''], documentStatus(record, today).map((d) => [
+        <Heading size="small">FREE TIME AND DEMURRAGE</Heading>
+        <FreeTime key={`${record.key}:${record.freeStart}:${record.pickedUp}`} record={record} today={today} />
+      </Stack>
+
+      <Stack space="space.075">
+        <Heading size="small">{`DOCUMENTS: ${ready} of ${docs.length} ready`}</Heading>
+        {table(['Document', 'Due', 'Status', ''], ordered.map((d) => [
           <Text>{d.name}</Text>,
           <Text>{shortDate(d.due)}</Text>,
           <Word>{d.status}</Word>,
           d.status === 'Done' ? <Text> </Text> : (
-            <Button isDisabled={!permissions.edit} onClick={() => write({ title: 'Mark done?', body: `${d.name} for ${record.container || record.key}.`, name: 'updateShipment', payload: { key: record.key, change: 'document-done', value: d.key } })}>Mark done</Button>
+            <Button spacing="compact" isDisabled={!permissions.edit} onClick={() => write({ title: 'Mark done?', body: `${d.name} for ${record.container || record.key}.`, name: 'updateShipment', payload: { key: record.key, change: 'document-done', value: d.key } })}>Mark done</Button>
           ),
         ]))}
         <Text>ISF is set by 19 CFR 149.2 (due before loading; stuffing location and consolidator 24 hours before arrival). Other due dates are working targets.</Text>
-      </Stack>
-
-      <Stack space="space.100">
-        <Heading size="medium">Free time</Heading>
-        <FreeTime key={`${record.key}:${record.freeStart}:${record.pickedUp}`} record={record} today={today} />
       </Stack>
 
       <InvoiceCheck key={`${record.key}:${record.invoiceText.length}`} record={record} write={write} ask={ask} setNotice={setNotice} canEdit={permissions.edit} canComment={permissions.comment} />
@@ -329,6 +383,8 @@ const Shipment = ({ record, records, today, open, write, ask, setNotice, permiss
     </Stack>
   );
 };
+
+const sampleName = (id) => `SMPU 00000${id.slice(1)}-0`;
 
 const App = () => {
   const today = localToday();
@@ -341,8 +397,10 @@ const App = () => {
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [progress, setProgress] = useState(null);
+  const [failed, setFailed] = useState(null);
 
-  const call = (name, payload = {}) => invoke(name, { ...payload, today, timeZone }).catch((e) => ({ error: e.message || 'The request failed. Try again.' }));
+  const call = (name, payload = {}) => invoke(name, { ...payload, today, timeZone }).catch((e) => ({ error: /timed out/i.test(e.message || '') ? 'Jira took too long to answer.' : e.message || 'Jira did not answer. Try again.' }));
   const load = async () => setData(await call('load'));
 
   useEffect(() => {
@@ -350,14 +408,30 @@ const App = () => {
     call('rules').then((r) => setRules(r.status || ruleStatus.unreachable()));
   }, []);
 
+  // One sample and one step per call. Safe to run again: what exists is skipped.
+  const runSamples = async () => {
+    setBusy(true);
+    setNotice(null);
+    setFailed(null);
+    const out = await runSampleLoad((payload) => call('loadSample', payload), setProgress);
+    setProgress(null);
+    await load();
+    if (out.ok) setNotice({ appearance: 'success', text: 'The six sample shipments are ready.' });
+    else setFailed(`Ready: ${out.ready.map(sampleName).join(', ') || 'none confirmed'}. Not finished: ${sampleName(out.failed)} and any after it. ${out.error}`);
+    setBusy(false);
+  };
+
   // Every write goes through this one confirmation.
   const run = async () => {
     const job = pending;
     setPending(null);
+    if (job.name === 'loadSamples') { await runSamples(); return; }
     setBusy(true);
     const out = await call(job.name, job.payload);
-    if (out.error) setNotice({ appearance: 'error', text: `${out.error} Nothing else changed; check and try again.` });
-    else {
+    if (out.error) {
+      setNotice({ appearance: 'error', text: `${out.error} Check the container file for what was saved.` });
+      await load();
+    } else {
       setNotice({ appearance: 'success', text: out.message });
       if (out.key) setSelected(out.key);
       await load();
@@ -386,12 +460,20 @@ const App = () => {
   return (
     <Stack space="space.200">
       {notice && <SectionMessage appearance={notice.appearance}><Text>{notice.text}</Text></SectionMessage>}
-      {busy && <Inline space="space.100"><Spinner /><Text>Saving to Jira</Text></Inline>}
+      {busy && <Inline space="space.100" alignBlock="center"><Spinner /><Text>{progress || 'Saving to Jira'}</Text></Inline>}
+      {!busy && records.length > 0 && (failed || samplesUnfinished(records)) && (
+        <SectionMessage appearance="warning" title="Sample loading is not finished">
+          <Stack space="space.100">
+            <Text>{failed || 'Some sample shipments or their document tasks are not ready yet.'}</Text>
+            <Inline><Button isDisabled={!data.permissions.create} onClick={() => setPending({ title: 'Continue loading samples?', body: 'Creates only what is missing. Nothing is duplicated.', name: 'loadSamples', payload: {} })}>Continue</Button></Inline>
+          </Stack>
+        </SectionMessage>
+      )}
       <Tabs id="main" selected={tab} onChange={setTab}>
-        <TabList><Tab>Today</Tab><Tab>Shipment</Tab></TabList>
+        <TabList><Tab>Port desk</Tab><Tab>Container file</Tab></TabList>
         <TabPanel>
           <Box padding="space.100" xcss={xcss({ width: '100%' })}>
-            <Today
+            <PortDesk
               data={data}
               today={today}
               open={open}
@@ -404,7 +486,7 @@ const App = () => {
         </TabPanel>
         <TabPanel>
           <Box padding="space.100" xcss={xcss({ width: '100%' })}>
-            <Shipment record={record} records={records} today={today} open={open} write={setPending} ask={ask} setNotice={setNotice} permissions={data.permissions} updating={updating} setUpdating={setUpdating} />
+            <ContainerFile record={record} records={records} today={today} open={open} write={setPending} ask={ask} setNotice={setNotice} permissions={data.permissions} updating={updating} setUpdating={setUpdating} />
           </Box>
         </TabPanel>
       </Tabs>
