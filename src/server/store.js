@@ -72,6 +72,15 @@ export async function listShipments(projectKey) {
   return records;
 }
 
+/** Which shipment a work item is about, or null. */
+export async function panelInfo(key) {
+  if (!validIssueKey(key)) return null;
+  const issue = await jira(route`/rest/api/3/issue/${key}?fields=summary&properties=${`${PROP},portready-doc`}`);
+  if (issue.properties?.[PROP]) return { shipment: key, document: null };
+  const doc = issue.properties?.['portready-doc'];
+  return doc && validIssueKey(doc.shipment) ? { shipment: doc.shipment, document: doc.document } : null;
+}
+
 export async function getShipment(key) {
   if (!validIssueKey(key)) throw new Error('That is not a Jira issue key.');
   const issue = await jira(route`/rest/api/3/issue/${key}?fields=summary&properties=${`${PROP},${INVOICE_PROP}`}`);

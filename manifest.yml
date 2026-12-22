@@ -25,8 +25,26 @@ permissions:
 resources:
   - key: main
     path: src/frontend/index.jsx
+  - key: panel
+    path: src/frontend/panel.jsx
 
 modules:
+  jira:issueContext:
+    - key: portready-panel
+      title: PortReady
+      label: PortReady
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      displayConditions:
+        or:
+          - entityPropertyExists:
+              entity: issue
+              propertyKey: portready
+          - entityPropertyExists:
+              entity: issue
+              propertyKey: portready-doc
   jira:projectPage:
     - key: portready-page
       title: PortReady

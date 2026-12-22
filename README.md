@@ -54,6 +54,8 @@ To try your own invoice: create a **New shipment** (a container number and ETA a
 
 Ask one question and get finished work:
 
+- **The yard board:** containers as cards in four lanes (on the water, on hold, pick up today, check the bill), with a block for each free and paid day.
+- **Inside each work item:** a PortReady panel on every shipment and paper sub-task shows its status, next step and draft.
 - **Papers:** every paper a container needs, why, the exact rule quote with its link, who provides it, by when, and what is missing.
 - **Costs:** each fee and charge with its amount, reason, source, due time and payee.
 - **Drafts:** ISF sheet, broker instructions, delivery order, supplier request, arrival notice request and hold inquiry, built from Jira data. A missing fact appears as `[NEEDED: ...]`.

@@ -1,20 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, DatePicker, DynamicTable, EmptyState, Heading, Inline, Label, Link, Lozenge, Modal, ModalBody, ModalFooter,
-  ModalHeader, ModalTitle, ModalTransition, ProgressTracker, Range, SectionMessage, Select, Spinner, Stack, Tab, TabList,
+  Box, Button, DatePicker, EmptyState, Heading, Inline, Label, Link, Lozenge, Modal, ModalBody, ModalFooter,
+  ModalHeader, ModalTitle, ModalTransition, ProgressBar, ProgressTracker, Range, SectionMessage, Select, Spinner, Stack, Tab, TabList,
   TabPanel, Tabs, Text, TextArea, Textfield, xcss,
 } from '@forge/react';
-import { invoke, rovo } from '@forge/bridge';
+import { invoke, view as forgeView } from '@forge/bridge';
+import { Accent, BigNumber, ConfirmModal, DraftModal, FreeClock, Picture, Word, askPortDesk, table } from './shared.jsx';
+import { DoFirst, Numbers, Strip, Yard } from './yard.jsx';
 import { addDays, diffDays, money, plural, shortDate, tableMoney } from '../engine/core.js';
 import { MAX_TEXT, checkInvoice, draftRequest } from '../engine/invoice.js';
 import { withInvoiceFlag } from '../engine/changes.js';
 import { ruleStatus } from '../engine/rules.js';
 import { costAt, documentStatus, lfdOf, stages } from '../engine/shipment.js';
 import { runSampleLoad, samplesUnfinished } from '../engine/loader.js';
-import { breakdown, deskView, label, statusSentence, vesselLine } from '../engine/view.js';
+import { breakdown, deskView, freeClock, label, statusSentence, urgency, vesselLine } from '../engine/view.js';
 import { DEPENDS_NOTE, PORT_NOTE, documentPlan } from '../engine/papers.js';
 import { costPlan } from '../engine/costs.js';
-import { DRAFT_TYPES, prepareDocument } from '../engine/drafts.js';
 import { TRADE_FIELDS } from '../engine/trade.js';
 import { checkCommercialInvoice } from '../engine/commercial.js';
 
@@ -22,25 +23,7 @@ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const localToday = () => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 const tile = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.200', minWidth: '200px' });
-const COLOURS = { Done: 'success', 'On track': 'inprogress', 'Due soon': 'moved', Overdue: 'removed', 'On hold': 'moved', Found: 'success', 'Not found': 'removed', 'Needs your eyes': 'moved', 'Not applicable': 'default', Released: 'success' };
-const Word = ({ children }) => <Lozenge appearance={COLOURS[children] || 'default'}>{children}</Lozenge>;
-
-const table = (head, rows, emptyView = 'Nothing to show') => (
-  <DynamicTable
-    head={{ cells: head.map((h) => ({ key: h, content: h })) }}
-    rows={rows.map((cells, i) => ({ key: `r${i}`, cells: cells.map((content, n) => ({ key: `c${n}`, content })) }))}
-    emptyView={emptyView}
-  />
-);
-
-async function askPortDesk(prompt, setNotice) {
-  try {
-    if (rovo.isEnabled && !(await rovo.isEnabled())) throw new Error('Rovo is off');
-    await rovo.open({ type: 'forge', agentName: 'Port Desk', agentKey: 'port-desk', prompt });
-  } catch {
-    setNotice({ appearance: 'warning', text: 'Rovo is not available on this site. Everything on this page works without it.' });
-  }
-}
+const header = xcss({ backgroundColor: 'elevation.surface.sunken', borderRadius: 'border.radius', padding: 'space.200' });
 
 const Section = ({ title, count, empty, head, rows }) => (
   <Stack space="space.075">
@@ -52,41 +35,61 @@ const Section = ({ title, count, empty, head, rows }) => (
 const number = (r, open) => <Button appearance="subtle" spacing="compact" onClick={() => open(r.key)}>{label(r)}</Button>;
 const day = (iso) => <Text>{iso ? shortDate(iso) : 'Not known'}</Text>;
 
-const PortDesk = ({ data, today, open, ask, loadSamples, newShipment, canCreate }) => {
+const READY = [
+  ['What should I do first today?', 'What should I do first today?'],
+  ['Which papers are late?', 'Which papers are late? Count only papers with the status Overdue. List papers that are on hold separately.'],
+  ['Which bill should I question?', 'Which bill should I question?'],
+];
+
+const PortDesk = ({ data, today, open, ask, loadSamples, newShipment, canCreate, write }) => {
   const [trucks, setTrucks] = useState('1');
+  const [asTable, setAsTable] = useState(false);
   const records = data.shipments;
   if (!records.length) {
     return (
       <Stack space="space.200">
-        <EmptyState
-          header="No containers yet"
-          description="Load six sample shipments to see a whole working day, dated from today."
-          primaryAction={<Button appearance="primary" isDisabled={!canCreate} onClick={loadSamples}>Load sample shipments</Button>}
-        />
-        <Inline><Button appearance="subtle" isDisabled={!canCreate} onClick={newShipment}>New shipment</Button></Inline>
+        <Strip />
+        <Text>Load six sample shipments to see a whole working day on your port desk, dated from today.</Text>
+        <Inline space="space.100">
+          <Button appearance="primary" isDisabled={!canCreate} onClick={loadSamples}>Load sample shipments</Button>
+          <Button appearance="subtle" isDisabled={!canCreate} onClick={newShipment}>New shipment</Button>
+        </Inline>
       </Stack>
     );
   }
-  const view = deskView(records.map(withInvoiceFlag), today, trucks.trim() === '' ? -1 : Number(trucks));
+  const flagged = records.map(withInvoiceFlag);
+  const truckCount = trucks.trim() === '' ? -1 : Number(trucks);
+  const view = deskView(flagged, today, truckCount);
   const check = (r) => (r.invoiceFlag ? ' Invoice to check.' : '');
   return (
-    <Stack space="space.250">
+    <Stack space="space.200">
+      <Strip />
+      <Text>Red needs you now. Amber is today. Green is fine.</Text>
       <Inline spread="space-between" alignBlock="center" shouldWrap>
         <Heading size="small">{`${shortDate(today)}  |  ${plural(view.count, 'container')}  |  Demurrage running: ${view.running}`}</Heading>
         <Inline space="space.100">
           <Button onClick={() => ask('What needs attention today?')}>Ask Port Desk</Button>
+          {READY.map(([q, prompt]) => <Button key={q} appearance="subtle" onClick={() => ask(prompt)}>{q}</Button>)}
           <Button isDisabled={!canCreate} onClick={newShipment}>New shipment</Button>
         </Inline>
       </Inline>
 
-      <Stack space="space.075">
-        <Heading size="small">PICK UP TODAY</Heading>
+      <Numbers records={flagged} today={today} />
+      <DoFirst records={flagged} today={today} trucks={truckCount} open={open} />
+      <Inline spread="space-between" alignBlock="center" shouldWrap>
         <Inline space="space.100" alignBlock="center">
           <Label labelFor="trucks">Trucks today</Label>
-          <Textfield id="trucks" type="number" width="xsmall" defaultValue="1" onChange={(e) => setTrucks(e.target.value)} />
+          <Textfield id="trucks" type="number" width="xsmall" defaultValue={trucks} onChange={(e) => setTrucks(e.target.value)} />
+          {view.trucksError && <Text>{view.trucksError}</Text>}
         </Inline>
-        {view.trucksError && <Text>{view.trucksError}</Text>}
-        {view.pickUp.length ? table(['#', 'Container', 'Vessel / voyage', 'Last Free Day (LFD)', 'Demurrage today', 'If collected tomorrow'], view.pickUp.map((x, i) => [
+        <Button spacing="compact" onClick={() => setAsTable(!asTable)}>{asTable ? 'Show as cards' : 'Show as table'}</Button>
+      </Inline>
+      {!asTable && <Yard view={view} today={today} open={open} write={write} canComment={data.permissions.comment} />}
+      {asTable && (
+        <Stack space="space.250">
+      <Stack space="space.075">
+        <Heading size="small">PICK UP TODAY</Heading>
+                {view.pickUp.length ? table(['#', 'Container', 'Vessel / voyage', 'Last Free Day (LFD)', 'Demurrage today', 'If collected tomorrow'], view.pickUp.map((x, i) => [
           <Inline space="space.075"><Text>{String(i + 1)}</Text><Lozenge appearance={x.send ? 'inprogress' : 'default'}>{x.send ? 'Send truck' : 'Next truck'}</Lozenge></Inline>,
           number(x.r, open),
           <Text>{`${vesselLine(x.r)}${check(x.r)}`}</Text>,
@@ -137,6 +140,8 @@ const PortDesk = ({ data, today, open, ask, loadSamples, newShipment, canCreate 
           <Text>Closed:</Text>
           {view.closed.map(({ r, note }) => <Inline key={r.key} space="space.050" alignBlock="center">{number(r, open)}<Text>{`(${note})`}</Text></Inline>)}
         </Inline>
+      )}
+        </Stack>
       )}
     </Stack>
   );
@@ -219,6 +224,11 @@ const InvoiceCheck = ({ record, write, ask, setNotice, canEdit, canComment }) =>
       {result?.ok && (
         <Stack space="space.150">
           <SectionMessage appearance={result.needsQuestion ? 'warning' : 'information'}><Text>{result.headline}</Text></SectionMessage>
+          <Inline space="space.100" shouldWrap>
+            {[['Billed', result.billed, 'grey'], ['Recalculated', result.recalculated, 'grey'], ['Difference', result.difference, result.difference > 0 ? 'orange' : 'grey']].map(([name, cents, tone]) => (
+              <BigNumber key={name} label={name} tone={tone} value={tableMoney([result.billed, result.recalculated, result.difference])(cents)} />
+            ))}
+          </Inline>
           {table(['Billed', 'Recalculated', 'Difference', 'Ask by'], [[...[result.billed, result.recalculated, result.difference].map((c, i, all) => <Text>{tableMoney(all)(c)}</Text>), <Text>{result.askBy ? shortDate(result.askBy) : 'cannot check'}</Text>]])}
           <Text>{result.askBy ? 'Ask by: at least 30 days from the invoice date, 541.8(a).' : 'No invoice date found, so the ask-by date cannot be checked.'}</Text>
           {result.issuance && <Text>{result.issuance.text}</Text>}
@@ -355,27 +365,6 @@ const WhyModal = ({ paper, close }) => (
   </Modal>
 );
 
-const DraftModal = ({ record, today, type, close, write, canComment }) => {
-  const doc = prepareDocument(type, record, today);
-  const [text, setText] = useState(doc.text);
-  return (
-    <Modal onClose={close} width="large">
-      <ModalHeader><ModalTitle>{DRAFT_TYPES[type].title}</ModalTitle></ModalHeader>
-      <ModalBody>
-        <Stack space="space.100">
-          <SectionMessage appearance={doc.ready ? 'information' : 'warning'}><Text>{doc.ready ? doc.status : `${doc.status}. Still needed: ${doc.missing.join(', ')}.`}</Text></SectionMessage>
-          <Label labelFor="prepared">Select the text to copy it. PortReady sends nothing.</Label>
-          <TextArea id="prepared" minimumRows={18} defaultValue={doc.text} onChange={(e) => setText(e.target.value)} />
-        </Stack>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={close}>Close</Button>
-        <Button appearance="primary" isDisabled={!canComment} onClick={() => { close(); write({ title: 'Save this draft to Jira?', body: `It is added as a comment for ${record.container || record.key}. The paper is not marked done.`, name: 'saveDocument', payload: { key: record.key, type, text } }); }}>Save to Jira</Button>
-      </ModalFooter>
-    </Modal>
-  );
-};
-
 const TradeModal = ({ record, close, write }) => {
   const [input, setInput] = useState(() => ({ ...record.trade }));
   const changed = () => Object.fromEntries(TRADE_FIELDS.map(([k]) => k).filter((k) => (input[k] || '') !== (record.trade?.[k] || '')).map((k) => [k, input[k] || '']));
@@ -440,9 +429,21 @@ const ContainerFile = ({ record, records, today, open, write, ask, setNotice, pe
       <Stack space="space.100">
         <Label labelFor="shipment">Container</Label>
         <Select inputId="shipment" value={options.find((o) => o.value === record.key)} options={options} onChange={(o) => open(o.value)} />
-        <Heading size="large">{label(record)}</Heading>
+        <Box xcss={header}>
+          <Stack space="space.100">
+            <Accent tone={urgency(record, today)} />
+            <Inline space="space.150" alignBlock="center" shouldWrap>
+              <Picture tone={urgency(record, today)} width={120} />
+              <Stack space="space.050">
+                <Heading size="large">{label(record)}</Heading>
+                <Text>{`${vesselLine(record)}. ${reached >= 0 ? `Stage: ${stageList[reached].label}.` : ''}`}</Text>
+              </Stack>
+              <FreeClock clock={freeClock(record, today)} />
+            </Inline>
+          </Stack>
+        </Box>
         <Inline space="space.100" alignBlock="center" shouldWrap>
-          <Text>{`${vesselLine(record)}  |  B/L ${record.bl || 'not recorded'}  |  ETA ${shortDate(record.eta)}  |`}</Text>
+          <Text>{`B/L ${record.bl || 'not recorded'}  |  ETA ${shortDate(record.eta)}  |`}</Text>
           <Link href={`/browse/${record.key}`} openNewTab>{`Open ${record.key} in Jira`}</Link>
           <Button isDisabled={!permissions.edit} onClick={() => setUpdating(true)}>Update shipment</Button>
         </Inline>
@@ -450,7 +451,7 @@ const ContainerFile = ({ record, records, today, open, write, ask, setNotice, pe
       </Stack>
       <Stack space="space.075">
         <ProgressTracker items={stageList.map((s, i) => ({ id: s.label, label: s.label, percentageComplete: i < reached ? 100 : 0, status: s.current ? 'current' : i < reached ? 'visited' : 'unvisited' }))} />
-        {reached >= 0 && <Text>{`Stage reached: ${stageList[reached].label}.${record.hold && !record.pickedUp ? ` ${record.hold}: not released.` : ''}`}</Text>}
+        {record.hold && !record.pickedUp && <Text>{`${record.hold}: not released.`}</Text>}
       </Stack>
 
       <Stack space="space.100">
@@ -460,6 +461,7 @@ const ContainerFile = ({ record, records, today, open, write, ask, setNotice, pe
 
       <Stack space="space.075">
         <Heading size="small">{`PAPERS: ${ready} of ${docs.length} ready`}</Heading>
+        <ProgressBar value={docs.length ? ready / docs.length : 0} ariaLabel={`${ready} of ${docs.length} ready`} />
         {table(['Paper', 'Why', 'Who provides it', 'Due', 'Status', ''], papers.map((p) => [
           <Text>{p.paper}</Text>,
           <Stack space="space.050">
@@ -537,6 +539,14 @@ const App = () => {
   const call = (name, payload = {}) => invoke(name, { ...payload, today, timeZone }).catch((e) => ({ error: /timed out/i.test(e.message || '') ? 'Jira took too long to answer.' : e.message || 'Jira did not answer. Try again.' }));
   const load = async () => setData(await call('load'));
 
+  // "Open container file" in a work item lands here with the container in the address.
+  useEffect(() => {
+    forgeView.getContext().then((c) => {
+      const found = /[?&]container=([A-Za-z][A-Za-z0-9_]*-\d+)/.exec(c?.extension?.location || '');
+      if (found) { setSelected(found[1].toUpperCase()); setTab(1); }
+    }).catch(() => {});
+  }, []);
+
   useEffect(() => {
     load();
     call('rules').then((r) => setRules(r.status || ruleStatus.unreachable()));
@@ -608,6 +618,7 @@ const App = () => {
         <TabPanel>
           <Box padding="space.100" xcss={xcss({ width: '100%' })}>
             <PortDesk
+              write={setPending}
               data={data}
               today={today}
               open={open}
@@ -633,16 +644,7 @@ const App = () => {
         {adding && <NewForm close={() => setAdding(false)} write={setPending} />}
       </ModalTransition>
       <ModalTransition>
-        {pending && (
-          <Modal onClose={() => setPending(null)}>
-            <ModalHeader><ModalTitle>{pending.title}</ModalTitle></ModalHeader>
-            <ModalBody><Text>{pending.body}</Text></ModalBody>
-            <ModalFooter>
-              <Button appearance="subtle" onClick={() => setPending(null)}>Cancel</Button>
-              <Button appearance="primary" onClick={run}>Confirm</Button>
-            </ModalFooter>
-          </Modal>
-        )}
+        {pending && <ConfirmModal pending={pending} cancel={() => setPending(null)} confirm={run} />}
       </ModalTransition>
     </Stack>
   );

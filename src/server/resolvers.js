@@ -41,6 +41,14 @@ define('load', async ({ payload, context, projectKey }) => {
   return { permissions, shipments: await store.listShipments(projectKey) };
 });
 
+// One work item only: the shipment itself, or the shipment a paper sub-task belongs to.
+define('panel', async ({ context, projectKey }) => {
+  const info = await store.panelInfo(context.extension?.issue?.key);
+  if (!info) return { record: null };
+  const permissions = await store.permissions(projectKey);
+  return { record: await mine(info.shipment, projectKey), document: info.document, permissions };
+});
+
 define('rules', async () => ({ status: await ruleCheck() }));
 
 define('loadSample', async ({ payload, projectKey, today }) => loadSampleStep(store, projectKey, payload, today));

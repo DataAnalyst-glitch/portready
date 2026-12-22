@@ -106,3 +106,83 @@ export function deskView(records, today, trucks) {
   const running = records.filter((r) => !r.pickedUp).reduce((sum, r) => sum + (costToDate(r, today) || 0), 0);
   return { count: records.length, running: money(running), trucksError: plan.ok ? null : plan.reason, pickUp, hold, water, invoices, closed };
 }
+
+// ---- the yard board and the work item panel ----
+
+/** One block per day at the terminal: free days used, free days left, paid days. */
+export function freeClock(r, today, max = 14) {
+  const start = r.freeStart;
+  const lfd = lfdOf(r);
+  const end = r.pickedUp || today;
+  if (!lfd || !isDate(start) || start > end) return null;
+  const used = Math.min(r.freeDays, Math.max(0, diffDays(start, end) + 1));
+  const paid = Math.max(0, diffDays(lfd, end));
+  const all = [...Array(used).fill('used'), ...Array(r.freeDays - used).fill('left'), ...Array(paid).fill('paid')];
+  const text = paid ? `${r.freeDays} free, ${paid} paid` : `${used} of ${r.freeDays} free days used`;
+  return { blocks: all.slice(0, max), more: Math.max(0, all.length - max), text, used, paid };
+}
+
+/** Colour name for a container. Screens always show a word beside it. */
+export function urgency(r, today) {
+  if (r.pickedUp) return r.invoiceText ? 'orange' : 'grey';
+  if (atTerminal(r, today)) {
+    if (r.hold || !r.released) return 'amber';
+    const lfd = lfdOf(r);
+    if (!lfd) return 'amber';
+    return today > lfd ? 'red' : today === lfd ? 'amber' : 'green';
+  }
+  return openPapers(r, today).some((p) => p.status === 'Overdue') ? 'red' : 'blue';
+}
+
+const NEXT_FOR = {
+  commercialInvoice: 'Ask the supplier for the commercial invoice.',
+  packingList: 'Ask the supplier for the packing list.',
+  billOfLading: 'Get the bill of lading from the carrier.',
+  isf: 'Send your broker the ISF sheet.',
+  arrivalNotice: 'Ask the carrier for the arrival notice.',
+  customsEntry: 'Send your broker the entry instructions.',
+  customsRelease: 'Follow up the customs release with your broker.',
+  deliveryOrder: 'Send the trucker the delivery order.',
+};
+
+/** The next thing to do, in one plain sentence. */
+export function nextThing(r, today) {
+  if (r.pickedUp) {
+    if (r.invoiceText) return 'Check the bill before you pay it.';
+    return r.emptyReturned ? 'Nothing left to do.' : 'Return the empty container.';
+  }
+  if (atTerminal(r, today)) {
+    if (r.hold) return 'Ask your broker why it is held.';
+    return r.released ? 'Send a truck.' : 'Get the customs release.';
+  }
+  if (r.eta && today > r.eta) return 'Record when the container was discharged.';
+  const paper = openPapers(r, today).find((p) => p.due);
+  return paper ? NEXT_FOR[paper.key] : 'Wait for the vessel. All papers are ready.';
+}
+
+/** The sentence and container for "do this first": the first container a truck should go to. */
+export function doFirst(records, today, trucks) {
+  const card = deskView(records, today, trucks).pickUp.find((x) => x.send);
+  if (!card) return null;
+  const now = costAt(card.r, today);
+  const next = costAt(card.r, addDays(today, 1));
+  const adds = now.ok && next.ok ? ` Waiting until tomorrow adds ${money(next.total - now.total)}.` : '';
+  return { key: card.r.key, sentence: `Send a truck to ${card.r.container || card.r.bl}.${adds}` };
+}
+
+/** The number cards. Only adds up engine results. */
+export function deskNumbers(records, today) {
+  const view = deskView(records, today, 0);
+  const running = records.filter((r) => !r.pickedUp).reduce((sum, r) => sum + (costToDate(r, today) || 0), 0);
+  const difference = records.filter((r) => sectionOf(r, today) === 'invoices')
+    .reduce((sum, r) => sum + Math.max(0, checkInvoice(r.invoiceText, { confirmed: r.invoiceConfirmed || {} }, r).difference || 0), 0);
+  return {
+    containers: records.length,
+    running: money(running),
+    isRunning: running > 0,
+    onHold: view.hold.length,
+    overdue: records.reduce((sum, r) => sum + documentStatus(r, today).filter((d) => d.status === 'Overdue').length, 0),
+    difference: money(difference),
+    hasDifference: difference > 0,
+  };
+}

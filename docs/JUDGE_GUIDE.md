@@ -17,6 +17,8 @@ Numbers are for the day of loading.
 3. **Draft request**, then **Save to Jira**.
 4. **Slider** "If we collect on" on `SMPU 000005-0`.
 5. **Container file** of `SMPU 000002-0`: **Papers** and **Costs**, then **Prepare draft**.
+6. **The yard board** on Port desk: four lanes of container cards. **Show as table** brings back the lists.
+7. Open any shipment or paper sub-task in Jira and expand **PortReady** under **Apps**.
 
 ## Port Desk (needs Rovo)
 
