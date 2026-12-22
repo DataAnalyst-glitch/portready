@@ -27,7 +27,7 @@ The **Port desk** follows the order of the working morning:
 3. **On the water, papers due:** the next document and its due date.
 4. **Invoices to check before paying:** billed, recalculated, difference and ask-by date.
 
-The **Container file** shows one container: a plain status sentence, progress, free time and demurrage with an "If we collect on" slider, its documents, and the invoice check.
+The **Container file** shows one container: a plain status sentence, progress, free time and demurrage with an "If we collect on" slider, the **papers** it needs (why, who provides each, when, with the rule quoted), its **costs** (amount, why, when, paid to), drafts ready to copy, and the invoice checks.
 
 The **invoice check** looks for each item that [46 CFR 541.6](https://www.ecfr.gov/current/title-46/section-541.6) requires and shows the line of the invoice that proves it. No quote, no tick. It recalculates the amount from the invoice's own dates and rates and drafts a polite request to the billing party.
 
@@ -42,23 +42,34 @@ The numbers below are for the day you load the samples. They move as days pass.
 5. In **Invoice check** you see: "Ask before paying. 2 required items were not found, and 2 charged days fall inside the free time printed on this invoice." The two items are the web page or QR code (541.6(d)(2)) and the statement that the billing party did not cause the charges (541.6(e)(2)). **Show the 17 items found** reveals each quote.
 6. Select **Draft request**. Read or edit it, then **Save to Jira** to keep it as a comment. PortReady does not send it anywhere.
 
+With Rovo, the key of each sample is shown in the **Container** list on the Container file tab:
+
+7. Ask Port Desk: "What papers does [key of SMPU 000002-0] still need, why, and by when? And what will it cost?" Expected: customs entry (overdue), customs release, delivery order; merchandise processing fee $173.20; harbor maintenance fee $62.50; total $235.70 plus duty.
+8. Then: "Prepare the broker instructions and save them." Expected: a draft, then one review card, then a comment in Jira.
+9. Then: "Prepare the ISF sheet for [key of SMPU 000001-0]." Expected: two items marked [NEEDED: ...].
+
 To try your own invoice: create a **New shipment** (a container number and ETA are enough), paste the invoice text and select **Check invoice**. Example texts are in [`samples/`](samples/).
 
 ## Port Desk, the Rovo agent
 
-| | Actions |
-|---|---|
-| Reads | what needs attention today; one shipment with its documents and demurrage |
-| Analyses | truck order; cost on a chosen date; invoice check; draft request; papers needed and why; cost plan; draft papers; commercial invoice contents |
-| Writes | new shipment from an arrival notice; updates; follow-up tasks; saved request; saved draft paper |
+Ask one question and get finished work:
+
+- **Papers:** every paper a container needs, why, the exact rule quote with its link, who provides it, by when, and what is missing.
+- **Costs:** each fee and charge with its amount, reason, source, due time and payee.
+- **Drafts:** ISF sheet, broker instructions, delivery order, supplier request, arrival notice request and hold inquiry, built from Jira data. A missing fact appears as `[NEEDED: ...]`.
+- **One confirmation:** you see the preview, say yes, and confirm one review card.
+
+It also gives the morning summary and the truck order, checks invoices, creates shipments from arrival notices, records changes and creates follow-up tasks.
+
+Its 16 actions: `get-today`, `get-shipment`, `plan-trucks`, `cost-if-collected`, `check-invoice`, `draft-request`, `create-shipment`, `update-shipment`, `create-follow-ups`, `save-request`, `preview-change`, `document-plan`, `cost-plan`, `prepare-document`, `save-document`, `check-commercial-invoice`.
 
 Ask it:
 
 - "What needs attention today?"
-- "I have one truck. Which container first?"
-- "Check the invoice on this shipment."
+- "What papers does this container need, and why?"
+- "Prepare the next document for me."
 
-Every write first shows a preview, then asks for one confirmation. The code saves only what was previewed. The agent is instructed never to calculate: dates and amounts come from the same code as the screens.
+The agent is instructed never to calculate: dates, amounts and rule quotes come from the same code as the screens. It files, sends and pays nothing.
 
 ## MCP tools
 
@@ -107,7 +118,7 @@ Node 22.12 or later.
 
 ```
 npm install
-npm test          # 107 tests
+npm test          # 108 tests
 forge lint
 ```
 
